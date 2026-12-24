@@ -26,6 +26,7 @@ from ..models import (Anomaly, InfraEvent, MetricSample, MlJob, Prediction, Serv
 from . import demo, detector, incidents, ml_client, prometheus, rca, settings_store
 
 log = logging.getLogger("vorzex.monitor")
+FIRST_SCRAPE_GRACE_S = 180  # a new target is "unknown", not "offline", until Prometheus has scraped it
 _pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="rca")
 STATE: dict[str, dict] = {"health": {}, "collector": {}, "ml": {}, "cleanup": {}}
 
@@ -66,6 +67,11 @@ def health_loop() -> None:
             for target, server in targets.items():
                 is_up = up.get(target, 0.0) >= 1
                 prev = server.status
+                if not is_up and target not in up and server.created_at \
+                        and (utcnow() - server.created_at).total_seconds() < FIRST_SCRAPE_GRACE_S:
+                    # Prometheus has not had a chance to scrape a just-added target yet: not an outage.
+                    server.status, server.status_reason = "unknown", "Waiting for the first Prometheus scrape"
+                    continue
                 if not is_up:
                     server.status, server.status_reason = "offline", "Exporter not reachable from Prometheus (up=0)" \
                         if target in up else "Target not (yet) scraped by Prometheus"
