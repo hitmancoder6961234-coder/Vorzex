@@ -11,3 +11,4 @@ httpx>=0.27,<1
 apscheduler>=3.10,<4
 cryptography>=42
 psutil>=5.9
+reportlab>=4.2,<5

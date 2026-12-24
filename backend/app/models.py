@@ -54,6 +54,18 @@ class User(Base):
     last_login: Mapped[datetime | None] = mapped_column(TS, nullable=True)
 
 
+class PasswordReset(Base):
+    """One-time password reset link. Only a hash of the token is stored."""
+    __tablename__ = "password_resets"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    created_at: Mapped[datetime] = mapped_column(TS, default=utcnow)
+    expires_at: Mapped[datetime] = mapped_column(TS)
+    used_at: Mapped[datetime | None] = mapped_column(TS, nullable=True)
+    ip: Mapped[str] = mapped_column(String(64), default="")
+
+
 class Server(Base):
     __tablename__ = "servers"
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -99,6 +111,22 @@ class ServiceDependency(Base):
     target_id: Mapped[int] = mapped_column(ForeignKey("services.id", ondelete="CASCADE"), index=True)
     description: Mapped[str] = mapped_column(String(255), default="")
     created_at: Mapped[datetime] = mapped_column(TS, default=utcnow)
+
+
+class DependencySuggestion(Base):
+    """A dependency found automatically (source probably depends on target), waiting for a person to accept."""
+    __tablename__ = "dependency_suggestions"
+    __table_args__ = (UniqueConstraint("source_id", "target_id", name="uq_dependency_suggestion"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    source_id: Mapped[int] = mapped_column(ForeignKey("services.id", ondelete="CASCADE"), index=True)
+    target_id: Mapped[int] = mapped_column(ForeignKey("services.id", ondelete="CASCADE"), index=True)
+    method: Mapped[str] = mapped_column(String(30))  # health_check | failure_correlation | same_server
+    confidence: Mapped[float] = mapped_column(Float, default=0.5)
+    evidence: Mapped[str] = mapped_column(String(500), default="")
+    status: Mapped[str] = mapped_column(String(20), default="pending")  # pending|accepted|dismissed
+    first_seen: Mapped[datetime] = mapped_column(TS, default=utcnow)
+    last_seen: Mapped[datetime] = mapped_column(TS, default=utcnow)
+    decided_by: Mapped[str] = mapped_column(String(64), default="")
 
 
 class MetricSample(Base):

@@ -16,7 +16,7 @@ const KEYWORDS = {
   "/anomalies": "outliers isolation forest unusual spikes",
   "/predictions": "forecast risk failure capacity",
   "/rca": "root cause investigation evidence why",
-  "/dependencies": "map graph topology services relations",
+  "/dependencies": "map graph topology services relations discover discovery suggestions",
   "/recommendations": "advice fixes suggestions actions",
   "/incidents": "alerts alarms problems outages issues",
   "/timeline": "history events chronology",
@@ -32,7 +32,7 @@ const KEYWORDS = {
   "/admins": "administrators owner add admin",
   "/users": "accounts people roles viewer",
   "/audit": "logs history who did security",
-  "/data": "demo retention export cleanup delete",
+  "/data": "demo retention export cleanup delete backup backups google drive pdf restore",
   "/settings": "interval thresholds email smtp configuration preferences",
 };
 

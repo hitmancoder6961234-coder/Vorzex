@@ -3,6 +3,7 @@ import { Database, Download, Eraser, FlaskConical, HardDrive, Trash2 } from "luc
 import { api } from "../lib/api";
 import { useAction, useApi } from "../lib/hooks";
 import { useAuth } from "../lib/auth";
+import BackupsCard from "../components/BackupsCard";
 import { fmtBytes, fmtNum, timeAgo, titleCase } from "../lib/format";
 import {
   Button, Callout, Card, CardHeader, ConfirmDialog, DemoBadge, Field, Input, LoadingBlock, Meter, PageHeader, StatCard,
@@ -24,7 +25,7 @@ export default function DataManagement() {
   const st = d?.storage;
   return (
     <>
-      <PageHeader title="Data Management" description="Retention policies, cleanup, database size, storage and demonstration data." />
+      <PageHeader title="Data Management" description="Backups, retention policies, cleanup, database size, storage and demonstration data." />
       {q.isLoading ? <Card><LoadingBlock /></Card> : <>
         <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
           <StatCard label="Database size" icon={Database} value={fmtBytes(d.database_bytes)} />
@@ -33,6 +34,7 @@ export default function DataManagement() {
           <StatCard label="Last cleanup" icon={Eraser} value={<span className="text-lg">{timeAgo(d.last_cleanup?.last_run)}</span>} sub="runs daily at 03:17 UTC" />
         </div>
         <div className="mt-4 grid gap-4 lg:grid-cols-2">
+          {isAdmin && <BackupsCard />}
           <Card>
             <CardHeader title="Retention policy" subtitle="Older data is removed by the daily cleanup. Open incidents are never deleted." />
             {r && (

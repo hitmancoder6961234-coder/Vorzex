@@ -6,8 +6,9 @@ import { api } from "../lib/api";
 import { useAction, useApi, usePhone } from "../lib/hooks";
 import { useAuth } from "../lib/auth";
 import ServiceForm from "../components/ServiceForm";
+import DiscoveryCard from "../components/DiscoveryCard";
 import {
-  Badge, Button, Callout, Card, CardHeader, ConfirmDialog, cx, DemoBadge, EmptyState, ErrorState, Field, IconButton, Input,
+  Badge, Button, Card, CardHeader, ConfirmDialog, cx, DemoBadge, EmptyState, ErrorState, Field, IconButton, Input,
   LoadingBlock, Modal, PageHeader, Select, StatusBadge, StatusDot,
 } from "../components/ui";
 
@@ -113,12 +114,12 @@ export default function Dependencies() {
   const names = Object.fromEntries((q.data?.nodes || []).map((n) => [n.id, n.name]));
   return (
     <>
-      <PageHeader title="Service Dependencies" description="Manually configured relationships between applications, services, databases, containers and storage. Arrows point from a service to what it depends on."
+      <PageHeader title="Service Dependencies" description="How applications, services, databases, containers and storage depend on each other — added by hand or discovered automatically. Arrows point from a service to what it depends on."
         actions={isAdmin && <>
           <Button icon={Plus} onClick={() => { setEditSvc(null); setSvcOpen(true); }}>Add service</Button>
           <Button variant="primary" icon={Waypoints} onClick={() => setDepOpen(true)} disabled={(q.data?.nodes.length || 0) < 2}>Add dependency</Button>
         </>} />
-      <Callout className="mb-4" tone="neutral">Dependencies are configured by administrators. Automatic dependency discovery is <b>not</b> implemented in this prototype.</Callout>
+      <DiscoveryCard canEdit={isAdmin} />
       {q.isLoading ? <Card><LoadingBlock rows={6} /></Card> : !q.data.nodes.length ? (
         <Card><EmptyState icon={Waypoints} title="No services yet" description="Add services, then connect them to describe how failures can propagate." /></Card>
       ) : (

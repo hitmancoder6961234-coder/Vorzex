@@ -4,9 +4,9 @@ from sqlalchemy.orm import Session
 
 from ..core.db import get_db
 from ..core.deps import client_ip, current_user, require_perm
-from ..models import Server, Service, ServiceCheck, ServiceDependency, User
+from ..models import DependencySuggestion, Server, Service, ServiceCheck, ServiceDependency, User
 from ..schemas import DependencyIn, ServiceIn, ServicePatch
-from ..services import audit, graph
+from ..services import audit, discovery, graph
 from .util import to_dict
 
 router = APIRouter(prefix="/api", tags=["services"])
@@ -104,4 +104,58 @@ def delete_dependency(dep_id: int, request: Request, db: Session = Depends(get_d
         raise HTTPException(404, "Dependency not found")
     db.delete(d)
     audit.record(db, "dependency_removed", str(dep_id), user=admin, ip=client_ip(request))
+    return {"ok": True}
+
+
+# ---------------------------------------------------------------- automatic discovery
+@router.get("/dependencies/suggestions")
+def list_suggestions(status: str = "pending", db: Session = Depends(get_db), _: User = Depends(current_user)):
+    services = {s.id: s for s in db.scalars(select(Service)).all()}
+    rows = db.scalars(select(DependencySuggestion).where(DependencySuggestion.status == status)
+                      .order_by(DependencySuggestion.confidence.desc(), DependencySuggestion.id)).all()
+    out = []
+    for r in rows:
+        a, b = services.get(r.source_id), services.get(r.target_id)
+        if a and b:
+            out.append(to_dict(r, {"source_name": a.name, "target_name": b.name, "source_kind": a.kind,
+                                   "target_kind": b.kind, "is_demo": a.is_demo and b.is_demo}))
+    return out
+
+
+@router.post("/dependencies/discover")
+def run_discovery(request: Request, db: Session = Depends(get_db), admin: User = Depends(require_perm("servers"))):
+    res = discovery.discover(db)
+    audit.record(db, "dependency_discovery_run", "", res, user=admin, ip=client_ip(request))
+    return res
+
+
+def _suggestion(db: Session, sid: int) -> DependencySuggestion:
+    sug = db.get(DependencySuggestion, sid)
+    if not sug:
+        raise HTTPException(404, "Suggestion not found")
+    if sug.status != "pending":
+        raise HTTPException(409, f"This suggestion was already {sug.status}")
+    return sug
+
+
+@router.post("/dependencies/suggestions/{sid}/accept")
+def accept_suggestion(sid: int, request: Request, db: Session = Depends(get_db),
+                      admin: User = Depends(require_perm("servers"))):
+    sug = _suggestion(db, sid)
+    try:
+        dep = discovery.accept(db, sug, admin.username)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    src, tgt = db.get(Service, sug.source_id), db.get(Service, sug.target_id)
+    audit.record(db, "dependency_accepted", f"{src.name} -> {tgt.name}", {"method": sug.method},
+                 user=admin, ip=client_ip(request))
+    return to_dict(dep)
+
+
+@router.post("/dependencies/suggestions/{sid}/dismiss")
+def dismiss_suggestion(sid: int, request: Request, db: Session = Depends(get_db),
+                       admin: User = Depends(require_perm("servers"))):
+    sug = _suggestion(db, sid)
+    sug.status, sug.decided_by = "dismissed", admin.username
+    audit.record(db, "dependency_dismissed", str(sid), {"method": sug.method}, user=admin, ip=client_ip(request))
     return {"ok": True}

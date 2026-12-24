@@ -43,6 +43,15 @@ class Settings(BaseSettings):
     smtp_from: str = ""
     smtp_to: str = ""
 
+    # Public address of the site, used in e-mailed links (password reset). No trailing slash.
+    public_url: str = ""
+
+    # Backups: the backend writes the PDF report and asks the vorzex-backup container (pg_dump + Google
+    # Drive upload) to do the rest through files in this shared folder.
+    backup_dir: str = "./data/backups"
+    backup_time: str = "20:30"  # daily, UTC (20:30 UTC = 02:00 India time)
+    backup_keep_days: int = 14
+
     scheduler_enabled: bool = True
     health_check_seconds: int = 60
     log_level: str = "INFO"

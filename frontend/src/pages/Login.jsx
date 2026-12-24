@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Navigate, useLocation, useNavigate } from "react-router-dom";
+import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { Activity, Eye, EyeOff, GitBranch, Lock, ScanSearch, TrendingUp } from "lucide-react";
 import { useAuth } from "../lib/auth";
 import { Button, Input } from "../components/ui";
@@ -77,7 +77,8 @@ export default function Login() {
             <label className="block space-y-1.5 text-xs font-medium text-muted"><span className="block">Username</span>
               <Input autoComplete="username" autoFocus value={username} onChange={(e) => setUsername(e.target.value)} required className="h-10" />
             </label>
-            <label className="block space-y-1.5 text-xs font-medium text-muted"><span className="block">Password</span>
+            <label className="block space-y-1.5 text-xs font-medium text-muted"><span className="flex items-center justify-between">Password
+              <Link to="/forgot-password" className="font-normal text-accent hover:underline">Forgot password?</Link></span>
               <div className="relative">
                 <Input type={show ? "text" : "password"} autoComplete="current-password" value={password}
                   onChange={(e) => setPassword(e.target.value)} required className="h-10 pr-10" />

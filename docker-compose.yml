@@ -23,9 +23,10 @@ services:
     container_name: vorzex-init
     user: "0:0"
     command: >
-      sh -c "mkdir -p /data/prometheus /data/prom-targets /data/alert-reports &&
+      sh -c "mkdir -p /data/prometheus /data/prom-targets /data/alert-reports /data/backups /data/backup-config &&
              chown -R 65534:65534 /data/prometheus &&
-             chown -R 10001:10001 /data/prom-targets /data/alert-reports && echo ok"
+             chown -R 10001:10001 /data/prom-targets /data/alert-reports /data/backups /data/backup-config &&
+             chmod 700 /data/backup-config && echo ok"
     volumes:
       - ./data:/data
     restart: "no"
@@ -123,18 +124,54 @@ services:
       ML_API_URL: ""
       ML_API_KEY: ""
       ML_TIMEOUT_SECONDS: "15"
-      # Optional e-mail notifications (your own SMTP server)
+      # E-mail (alerts + password reset links). Gmail: SMTP_HOST smtp.gmail.com, port 587, SMTP_USER = SMTP_FROM =
+      # the Gmail address, SMTP_PASSWORD = a 16-letter app password (Google Account > Security > App passwords).
       SMTP_HOST: ""
       SMTP_PORT: "587"
       SMTP_USER: ""
       SMTP_PASSWORD: ""
       SMTP_FROM: ""
       SMTP_TO: ""
+      # Public address of the site, used in links inside e-mails
+      PUBLIC_URL: https://vorzex.opscloud.eu.cc
+      # Daily backup (time in UTC; 20:30 UTC = 02:00 India time). PDF report here, dump + Drive upload by vorzex-backup.
+      BACKUP_DIR: /data/backups
+      BACKUP_TIME: "20:30"
+      BACKUP_KEEP_DAYS: "14"
     volumes:
       - ./data/alert-reports:/data/alert-reports
       - ./data/prom-targets:/prom-targets
+      - ./data/backups:/data/backups
     networks: [vorzex]
     mem_limit: 384m
+    logging: *logging
+
+  # Database dump + Google Drive upload, on request of the backend (daily schedule or "Back up now").
+  # Google Drive: put an rclone config with a remote called [gdrive] in ./data/backup-config/rclone.conf
+  # (see docs/BACKUPS.md). Without it, backups are kept on this server only.
+  vorzex-backup:
+    image: ghcr.io/hitmancoder6961234-coder/vorzex-backup:latest
+    container_name: vorzex-backup
+    restart: unless-stopped
+    depends_on:
+      vorzex-db: { condition: service_healthy }
+      vorzex-init: { condition: service_completed_successfully }
+    environment:
+      TZ: UTC
+      PGHOST: vorzex-db
+      PGUSER: vorzex
+      PGDATABASE: vorzex
+      PGPASSWORD: *db_password
+      BACKUP_DIR: /backups
+      DRIVE_REMOTE: gdrive
+      DRIVE_FOLDER: Vorzex Backups
+      DRIVE_KEEP_DAYS: "60"
+      LOCAL_KEEP_DAYS: "14"
+    volumes:
+      - ./data/backups:/backups
+      - ./data/backup-config:/config
+    networks: [vorzex]
+    mem_limit: 128m
     logging: *logging
 
   vorzex-web:

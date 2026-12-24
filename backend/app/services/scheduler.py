@@ -6,7 +6,7 @@ from apscheduler.schedulers.background import BackgroundScheduler
 
 from ..core.config import get_settings
 from ..core.db import SessionLocal
-from . import monitor, retention
+from . import backup, discovery, monitor, retention
 
 log = logging.getLogger("vorzex.scheduler")
 _scheduler: BackgroundScheduler | None = None
@@ -24,6 +24,25 @@ def _cleanup():
         db.close()
 
 
+def _job(name: str, fn):
+    db = SessionLocal()
+    try:
+        res = fn(db)
+        monitor._mark(name, True, str(res)[:300])
+    except Exception as exc:  # noqa: BLE001
+        log.exception("%s failed", name)
+        monitor._mark(name, False, str(exc)[:300])
+        if name == "backup":
+            try:
+                from . import notifier
+                notifier.notify(db, "critical", "Daily backup could not be prepared", str(exc)[:500], link="/data")
+                db.commit()
+            except Exception:  # noqa: BLE001
+                log.exception("could not report backup failure")
+    finally:
+        db.close()
+
+
 def start() -> None:
     global _scheduler
     s = get_settings()
@@ -35,6 +54,14 @@ def start() -> None:
                        next_run_time=None)
     _scheduler.add_job(monitor.collector_loop, "interval", seconds=60, id="collector")
     _scheduler.add_job(_cleanup, "cron", hour=3, minute=17, id="cleanup")
+    try:
+        hh, mm = (int(x) for x in s.backup_time.split(":"))
+    except ValueError:
+        hh, mm = 20, 30
+    _scheduler.add_job(_job, "cron", hour=hh, minute=mm, id="backup", args=["backup", backup.run],
+                       misfire_grace_time=3600)
+    _scheduler.add_job(_job, "interval", minutes=2, id="backup-results", args=["backup-results", backup.check_results])
+    _scheduler.add_job(_job, "interval", minutes=30, id="discovery", args=["discovery", discovery.discover])
     _scheduler.start()
     from datetime import datetime, timedelta, timezone
     _scheduler.modify_job("health", next_run_time=datetime.now(timezone.utc) + timedelta(seconds=5))

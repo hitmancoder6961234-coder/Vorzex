@@ -5,6 +5,9 @@ import Layout from "./components/Layout";
 import { useAuth } from "./lib/auth";
 import Login from "./pages/Login";
 
+const ForgotPassword = lazy(() => import("./pages/AccountRecovery").then((m) => ({ default: m.ForgotPassword })));
+const ResetPassword = lazy(() => import("./pages/AccountRecovery").then((m) => ({ default: m.ResetPassword })));
+
 const P = (f) => lazy(f);
 const pages = {
   Dashboard: P(() => import("./pages/Dashboard")),
@@ -61,6 +64,8 @@ export default function App() {
   return (
     <Routes>
       <Route path="/login" element={<Login />} />
+      <Route path="/forgot-password" element={<Suspense fallback={<Spinner />}><ForgotPassword /></Suspense>} />
+      <Route path="/reset-password" element={<Suspense fallback={<Spinner />}><ResetPassword /></Suspense>} />
       <Route element={<Protected><Layout /></Protected>}>
         {routes.map(([path, name]) => {
           const C = pages[name];

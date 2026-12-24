@@ -23,7 +23,7 @@ from sqlalchemy.orm import Session
 from ..core.db import SessionLocal
 from ..models import (Anomaly, InfraEvent, MetricSample, MlJob, Prediction, Server, Service, ServiceCheck,
                       utcnow)
-from . import demo, detector, incidents, ml_client, prometheus, rca, settings_store
+from . import demo, detector, discovery, incidents, ml_client, prometheus, rca, settings_store
 
 log = logging.getLogger("vorzex.monitor")
 FIRST_SCRAPE_GRACE_S = 180  # a new target is "unknown", not "offline", until Prometheus has scraped it
@@ -153,16 +153,23 @@ def _probe_services(db: Session, thresholds: dict, new_incidents: list[int]) -> 
     with httpx.Client(timeout=10, follow_redirects=True) as client:
         for svc in services:
             started = time.perf_counter()
-            ok, code, err = False, None, ""
+            ok, code, err, body = False, None, "", ""
             try:
                 r = client.get(svc.health_url)
                 code, ok = r.status_code, r.status_code < 400
+                if "json" in r.headers.get("content-type", "") and len(r.content) <= 200_000:
+                    body = r.text
                 if not ok:
                     err = f"HTTP {r.status_code}"
             except httpx.HTTPError as exc:
                 err = f"{type(exc).__name__}: {exc}"[:300]
             latency = (time.perf_counter() - started) * 1000
             db.add(ServiceCheck(service_id=svc.id, ok=ok, latency_ms=round(latency, 1), status_code=code, error=err))
+            if body:
+                try:
+                    discovery.note_health_payload(db, svc, body)
+                except Exception:  # noqa: BLE001 - discovery must never break probing
+                    log.exception("dependency discovery from %s failed", svc.name)
             prev = svc.status
             svc.status = "down" if not ok else ("degraded" if latency >= thresholds["resp_ms_warning"] else "up")
             svc.last_check, svc.last_latency_ms, svc.last_error = utcnow(), round(latency, 1), err

@@ -14,6 +14,8 @@ os.environ.update({
     "LOG_INGEST_TOKEN": "ingest-token",
     "ENVIRONMENT": "test",
     "ML_API_URL": "",
+    "BACKUP_DIR": os.path.join(_tmp, "backups"),
+    "PUBLIC_URL": "https://vorzex.test",
 })
 
 import pytest  # noqa: E402
