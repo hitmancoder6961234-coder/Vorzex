@@ -17,7 +17,8 @@ export default function Anomalies() {
   const [f, setF] = useState({ severity: "", status: "", method: "", server_id: "" });
   const [page, setPage] = useState(1);
   const [sel, setSel] = useState(null);
-  const { isAdmin } = useAuth();
+  const { can } = useAuth();
+  const isAdmin = can("incidents"); // owner, or an administrator the owner granted "incidents"
   const servers = useApi("servers", "/api/servers");
   const q = useApi(["anomalies", range, f, page], `/api/anomalies${qs({ ...toParams(range), ...f, page, size: 20 })}`, { refetchInterval: 60000 });
   const act = useAction(({ id, status }) => api.patch(`/api/anomalies/${id}`, { status }), {

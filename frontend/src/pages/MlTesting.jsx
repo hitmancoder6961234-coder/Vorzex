@@ -7,7 +7,8 @@ import { fmtMs } from "../lib/format";
 import { Badge, Button, Callout, Card, CardHeader, CodeBlock, EmptyState, Field, PageHeader, Select, Textarea } from "../components/ui";
 
 export default function MlTesting() {
-  const { isAdmin } = useAuth();
+  const { can } = useAuth();
+  const isAdmin = can("ml"); // owner, or an administrator the owner granted "ml"
   const eps = useApi("ml-endpoints", "/api/ml/endpoints");
   const [ep, setEp] = useState("/health");
   const [body, setBody] = useState("");

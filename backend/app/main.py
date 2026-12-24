@@ -15,7 +15,8 @@ from .core.db import SessionLocal
 from .core.logging import setup_logging
 from .core.security import hash_password
 from .models import InfraEvent, Server, User
-from .routers import (analytics, auth, dashboard, intelligence, ml, operations, servers, services, system, users)
+from .routers import (analytics, auth, dashboard, intelligence, ml, operations, search, servers, services, system,
+                      users)
 from .services import prometheus, scheduler
 
 log = logging.getLogger("vorzex")
@@ -104,5 +105,5 @@ async def unhandled(_: Request, exc: Exception):
     return JSONResponse(status_code=500, content={"detail": "Internal server error. The event was logged."})
 
 
-for r in (auth, users, servers, services, dashboard, intelligence, operations, ml, analytics, system):
+for r in (auth, users, servers, services, dashboard, intelligence, operations, ml, analytics, system, search):
     app.include_router(r.router)

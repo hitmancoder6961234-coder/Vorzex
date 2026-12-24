@@ -3,7 +3,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..core.db import get_db
-from ..core.deps import client_ip, current_user, require_admin
+from ..core.deps import client_ip, current_user, require_perm
 from ..core.security import decrypt_secret, encrypt_secret
 from ..models import ApiRequestLog, MlJob, MlModel, User
 from ..schemas import MlConfigIn, MlTestIn
@@ -40,7 +40,7 @@ def get_config(db: Session = Depends(get_db), _: User = Depends(current_user)):
 
 
 @router.put("/config")
-def put_config(body: MlConfigIn, request: Request, db: Session = Depends(get_db), admin: User = Depends(require_admin)):
+def put_config(body: MlConfigIn, request: Request, db: Session = Depends(get_db), admin: User = Depends(require_perm("ml"))):
     cfg = ml_client.get_config(db)
     cfg.base_url = body.base_url.rstrip("/")
     if body.api_key is not None:
@@ -52,7 +52,7 @@ def put_config(body: MlConfigIn, request: Request, db: Session = Depends(get_db)
 
 
 @router.post("/connect")
-def connect(request: Request, db: Session = Depends(get_db), admin: User = Depends(require_admin)):
+def connect(request: Request, db: Session = Depends(get_db), admin: User = Depends(require_perm("ml"))):
     cfg = ml_client.get_config(db)
     if not cfg.base_url:
         raise HTTPException(400, "Set the API base URL first")
@@ -64,7 +64,7 @@ def connect(request: Request, db: Session = Depends(get_db), admin: User = Depen
 
 
 @router.post("/disconnect")
-def disconnect(request: Request, db: Session = Depends(get_db), admin: User = Depends(require_admin)):
+def disconnect(request: Request, db: Session = Depends(get_db), admin: User = Depends(require_perm("ml"))):
     cfg = ml_client.get_config(db)
     cfg.connected, cfg.status = False, "disconnected"
     for m in db.scalars(select(MlModel)).all():
@@ -91,7 +91,7 @@ def endpoints(_: User = Depends(current_user)):
 
 
 @router.post("/test")
-def test_endpoint(body: MlTestIn, request: Request, db: Session = Depends(get_db), admin: User = Depends(require_admin)):
+def test_endpoint(body: MlTestIn, request: Request, db: Session = Depends(get_db), admin: User = Depends(require_perm("ml"))):
     if body.endpoint not in ml_client.ENDPOINTS:
         raise HTTPException(422, "Unknown endpoint")
     method = ml_client.ENDPOINTS[body.endpoint]

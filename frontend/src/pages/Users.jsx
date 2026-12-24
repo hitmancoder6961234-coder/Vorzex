@@ -9,7 +9,8 @@ import DataTable from "../components/DataTable";
 import { Badge, Button, Callout, Card, ConfirmDialog, Field, IconButton, Input, Modal, PageHeader, QueryState, RoleBadge, Select, StatusBadge } from "../components/ui";
 
 export default function Users() {
-  const { user: me, isAdmin, isOwner } = useAuth();
+  const { user: me, can, isOwner } = useAuth();
+  const isAdmin = can("users");
   const defaultRole = isOwner ? "admin" : "viewer";
   // Owner manages everyone; administrators manage viewers only; nobody but the owner touches the owner.
   const canManage = (u) => isAdmin && u.id !== me?.id && u.role !== "owner" && (isOwner || u.role === "viewer");

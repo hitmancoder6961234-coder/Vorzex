@@ -6,6 +6,7 @@ from pydantic import BaseModel, Field, field_validator
 
 from .services.settings_store import INTERVAL_OPTIONS
 
+Perm = Literal["servers", "incidents", "settings", "ml", "data", "users", "audit"]
 Role = Literal["admin", "viewer"]  # assignable roles; "owner" is a single account that cannot be assigned
 ServiceKind = Literal["application", "backend", "database", "container", "storage", "infrastructure"]
 
@@ -25,6 +26,7 @@ class UserIn(BaseModel):
     full_name: str = Field(default="", max_length=120)
     password: str = Field(min_length=10, max_length=256)
     role: Role = "admin"
+    permissions: list[Perm] = Field(default_factory=list)  # only used for administrators
 
 
 class UserPatch(BaseModel):
@@ -32,6 +34,7 @@ class UserPatch(BaseModel):
     role: Role | None = None
     is_active: bool | None = None
     password: str | None = Field(default=None, min_length=10, max_length=256)
+    permissions: list[Perm] | None = None
 
 
 class ProfileIn(BaseModel):

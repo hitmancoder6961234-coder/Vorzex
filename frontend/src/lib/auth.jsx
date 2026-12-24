@@ -23,7 +23,9 @@ export function AuthProvider({ children }) {
   const logout = async () => { try { await api.post("/api/auth/logout"); } finally { setUser(null); qc.clear(); } };
 
   return (
-    <AuthCtx.Provider value={{ user, login, logout, refresh, isAdmin: user?.role === "admin" || user?.role === "owner", isOwner: user?.role === "owner" }}>
+    <AuthCtx.Provider value={{ user, login, logout, refresh, isAdmin: user?.role === "admin" || user?.role === "owner", isOwner: user?.role === "owner",
+      // permission check: the owner can do everything, an administrator only what the owner granted
+      can: (perm) => user?.role === "owner" || (user?.role === "admin" && (user.permissions || []).includes(perm)) }}>
       {children}
     </AuthCtx.Provider>
   );

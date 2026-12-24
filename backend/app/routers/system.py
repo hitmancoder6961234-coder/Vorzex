@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from .. import __version__
 from ..core.config import get_settings
 from ..core.db import get_db
-from ..core.deps import client_ip, current_user, require_admin
+from ..core.deps import client_ip, current_user, require_perm
 from ..models import (AuditLog, Experiment, Incident, InfraEvent, LogEntry, MetricSample, Server, Service, User, utcnow)
 from ..schemas import (EventIn, ExperimentIn, LogBatchIn, MonitoringIn, NotificationSettingsIn, RetentionIn,
                        ThresholdsIn)
@@ -37,7 +37,7 @@ def get_all(db: Session = Depends(get_db), _: User = Depends(current_user)):
 
 
 @router.put("/settings/monitoring")
-def put_monitoring(body: MonitoringIn, request: Request, db: Session = Depends(get_db), admin: User = Depends(require_admin)):
+def put_monitoring(body: MonitoringIn, request: Request, db: Session = Depends(get_db), admin: User = Depends(require_perm("settings"))):
     old = settings_store.get(db, "monitoring_interval_s")
     settings_store.set_(db, "monitoring_interval_s", body.monitoring_interval_s)
     audit.record(db, "monitoring_interval_changed", "global", {"from": old, "to": body.monitoring_interval_s},
@@ -46,7 +46,7 @@ def put_monitoring(body: MonitoringIn, request: Request, db: Session = Depends(g
 
 
 @router.put("/settings/thresholds")
-def put_thresholds(body: ThresholdsIn, request: Request, db: Session = Depends(get_db), admin: User = Depends(require_admin)):
+def put_thresholds(body: ThresholdsIn, request: Request, db: Session = Depends(get_db), admin: User = Depends(require_perm("settings"))):
     for k in ("cpu", "mem", "disk"):
         if getattr(body, f"{k}_warning") >= getattr(body, f"{k}_critical"):
             raise HTTPException(422, f"{k} warning threshold must be below its critical threshold")
@@ -57,7 +57,7 @@ def put_thresholds(body: ThresholdsIn, request: Request, db: Session = Depends(g
 
 @router.put("/settings/notifications")
 def put_notifications(body: NotificationSettingsIn, request: Request, db: Session = Depends(get_db),
-                      admin: User = Depends(require_admin)):
+                      admin: User = Depends(require_perm("settings"))):
     if body.notify_email_enabled and not notifier.email_configured():
         raise HTTPException(400, "E-mail is not configured on the server (SMTP_* environment variables)")
     for k, v in body.model_dump().items():
@@ -67,7 +67,7 @@ def put_notifications(body: NotificationSettingsIn, request: Request, db: Sessio
 
 
 @router.post("/settings/notifications/test-email")
-def test_email(admin: User = Depends(require_admin)):
+def test_email(admin: User = Depends(require_perm("settings"))):
     if not notifier.email_configured():
         raise HTTPException(400, "E-mail is not configured on the server")
     ok = notifier.send_email("Vorzex test e-mail", f"Test e-mail requested by {admin.username}.")
@@ -95,7 +95,7 @@ def data_overview(db: Session = Depends(get_db), _: User = Depends(current_user)
 
 
 @router.put("/data/retention")
-def put_retention(body: RetentionIn, request: Request, db: Session = Depends(get_db), admin: User = Depends(require_admin)):
+def put_retention(body: RetentionIn, request: Request, db: Session = Depends(get_db), admin: User = Depends(require_perm("data"))):
     for k, v in body.model_dump().items():
         settings_store.set_(db, k, v)
     audit.record(db, "retention_changed", "global", body.model_dump(), user=admin, ip=client_ip(request))
@@ -103,7 +103,7 @@ def put_retention(body: RetentionIn, request: Request, db: Session = Depends(get
 
 
 @router.post("/data/cleanup")
-def cleanup(request: Request, db: Session = Depends(get_db), admin: User = Depends(require_admin)):
+def cleanup(request: Request, db: Session = Depends(get_db), admin: User = Depends(require_perm("data"))):
     res = retention.run_cleanup(db)
     monitor._mark("cleanup", True, str(res))
     audit.record(db, "log_cleanup", "manual", res, user=admin, ip=client_ip(request))
@@ -111,14 +111,14 @@ def cleanup(request: Request, db: Session = Depends(get_db), admin: User = Depen
 
 
 @router.post("/data/demo")
-def load_demo(request: Request, db: Session = Depends(get_db), admin: User = Depends(require_admin)):
+def load_demo(request: Request, db: Session = Depends(get_db), admin: User = Depends(require_perm("data"))):
     res = demo.seed(db)
     audit.record(db, "demo_data_loaded", "demo", res, user=admin, ip=client_ip(request))
     return res
 
 
 @router.delete("/data/demo")
-def remove_demo(request: Request, db: Session = Depends(get_db), admin: User = Depends(require_admin)):
+def remove_demo(request: Request, db: Session = Depends(get_db), admin: User = Depends(require_perm("data"))):
     res = demo.purge(db)
     audit.record(db, "demo_data_removed", "demo", res, user=admin, ip=client_ip(request))
     return res
@@ -126,7 +126,7 @@ def remove_demo(request: Request, db: Session = Depends(get_db), admin: User = D
 
 @router.get("/data/export/telemetry.csv")
 def export_telemetry(window=Depends(time_window), horizon_minutes: int = 60, db: Session = Depends(get_db),
-                     admin: User = Depends(require_admin)):
+                     admin: User = Depends(require_perm("data"))):
     """Training export for the ML laptop: real (non-demo) telemetry, labelled from recorded experiments and
     critical incidents. `in_experiment` = ground-truth anomaly window; `failure_within_horizon` = a critical
     incident opened on that server within the horizon after the sample."""
@@ -155,7 +155,7 @@ def export_telemetry(window=Depends(time_window), horizon_minutes: int = 60, db:
 # ------------------------------------------------------------ audit
 @router.get("/audit")
 def audit_logs(window=Depends(time_window), action: str | None = None, username: str | None = None,
-               page: int = 1, size: int = 50, db: Session = Depends(get_db), _: User = Depends(require_admin)):
+               page: int = 1, size: int = 50, db: Session = Depends(get_db), _: User = Depends(require_perm("audit"))):
     start, end = window
     stmt = select(AuditLog).where(AuditLog.ts.between(start, end))
     if action:
@@ -232,7 +232,7 @@ def list_experiments(db: Session = Depends(get_db), _: User = Depends(current_us
 
 
 @router.post("/experiments", status_code=201)
-def add_experiment(body: ExperimentIn, request: Request, db: Session = Depends(get_db), admin: User = Depends(require_admin)):
+def add_experiment(body: ExperimentIn, request: Request, db: Session = Depends(get_db), admin: User = Depends(require_perm("ml"))):
     if body.ended_at <= body.started_at:
         raise HTTPException(422, "End must be after start")
     if not db.get(Server, body.server_id):
@@ -245,7 +245,7 @@ def add_experiment(body: ExperimentIn, request: Request, db: Session = Depends(g
 
 
 @router.delete("/experiments/{exp_id}")
-def delete_experiment(exp_id: int, request: Request, db: Session = Depends(get_db), admin: User = Depends(require_admin)):
+def delete_experiment(exp_id: int, request: Request, db: Session = Depends(get_db), admin: User = Depends(require_perm("ml"))):
     e = db.get(Experiment, exp_id)
     if not e:
         raise HTTPException(404, "Experiment not found")

@@ -12,7 +12,8 @@ import {
 export default function Infrastructure() {
   const q = useApi("servers", "/api/servers", { refetchInterval: 60000 });
   const svc = useApi("services", "/api/services");
-  const { isAdmin } = useAuth();
+  const { can } = useAuth();
+  const isAdmin = can("servers"); // owner, or an administrator the owner granted "servers"
   const [filter, setFilter] = useState("all");
   const [search, setSearch] = useState("");
   const servers = useMemo(() => (q.data || []).filter((s) =>

@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from ..core.config import get_settings
 from ..core.db import get_db
-from ..core.deps import client_ip, current_user
+from ..core.deps import PERMISSIONS, client_ip, current_user
 from ..core.security import COOKIE_NAME, create_token, hash_password, verify_password
 from ..models import AuditLog, User, utcnow
 from ..schemas import ChangePasswordIn, LoginIn, ProfileIn
@@ -22,7 +22,8 @@ PROFILE_FIELDS = ("full_name", "email", "phone", "job_title", "organization", "l
 
 
 def user_out(u: User) -> dict:
-    return {"id": u.id, "username": u.username, "role": u.role, "is_active": u.is_active,
+    perms = list(PERMISSIONS) if u.role == "owner" else (u.permissions or []) if u.role == "admin" else []
+    return {"id": u.id, "username": u.username, "role": u.role, "is_active": u.is_active, "permissions": perms,
             **{f: getattr(u, f) or "" for f in PROFILE_FIELDS},
             "must_change_password": u.must_change_password,
             "created_at": u.created_at.isoformat() if u.created_at else None,
@@ -64,6 +65,12 @@ def logout_all(response: Response, request: Request, db: Session = Depends(get_d
     response.delete_cookie(COOKIE_NAME, path="/")
     audit.record(db, "logout_all_sessions", user.username, user=user, ip=client_ip(request))
     return {"ok": True}
+
+
+@router.get("/permissions")
+def permission_catalogue(_: User = Depends(current_user)):
+    """What the owner can grant to an administrator (key -> description)."""
+    return [{"key": k, "description": v} for k, v in PERMISSIONS.items()]
 
 
 @router.get("/me")

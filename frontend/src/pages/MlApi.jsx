@@ -11,7 +11,8 @@ import {
 } from "../components/ui";
 
 export default function MlApi() {
-  const { isAdmin } = useAuth();
+  const { can } = useAuth();
+  const isAdmin = can("ml"); // owner, or an administrator the owner granted "ml"
   const cfg = useApi("ml-config", "/api/ml/config", { refetchInterval: 15000 });
   const [url, setUrl] = useState("");
   const [key, setKey] = useState("");

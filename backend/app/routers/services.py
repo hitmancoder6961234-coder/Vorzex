@@ -3,7 +3,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..core.db import get_db
-from ..core.deps import client_ip, current_user, require_admin
+from ..core.deps import client_ip, current_user, require_perm
 from ..models import Server, Service, ServiceCheck, ServiceDependency, User
 from ..schemas import DependencyIn, ServiceIn, ServicePatch
 from ..services import audit, graph
@@ -23,7 +23,7 @@ def list_services(db: Session = Depends(get_db), _: User = Depends(current_user)
 
 
 @router.post("/services", status_code=201)
-def create_service(body: ServiceIn, request: Request, db: Session = Depends(get_db), admin: User = Depends(require_admin)):
+def create_service(body: ServiceIn, request: Request, db: Session = Depends(get_db), admin: User = Depends(require_perm("servers"))):
     if body.server_id and not db.get(Server, body.server_id):
         raise HTTPException(404, "Server not found")
     s = Service(**body.model_dump())
@@ -35,7 +35,7 @@ def create_service(body: ServiceIn, request: Request, db: Session = Depends(get_
 
 @router.patch("/services/{service_id}")
 def update_service(service_id: int, body: ServicePatch, request: Request, db: Session = Depends(get_db),
-                   admin: User = Depends(require_admin)):
+                   admin: User = Depends(require_perm("servers"))):
     s = db.get(Service, service_id)
     if not s:
         raise HTTPException(404, "Service not found")
@@ -47,7 +47,7 @@ def update_service(service_id: int, body: ServicePatch, request: Request, db: Se
 
 
 @router.delete("/services/{service_id}")
-def delete_service(service_id: int, request: Request, db: Session = Depends(get_db), admin: User = Depends(require_admin)):
+def delete_service(service_id: int, request: Request, db: Session = Depends(get_db), admin: User = Depends(require_perm("servers"))):
     s = db.get(Service, service_id)
     if not s:
         raise HTTPException(404, "Service not found")
@@ -78,7 +78,7 @@ def dependency_graph(db: Session = Depends(get_db), _: User = Depends(current_us
 
 
 @router.post("/dependencies", status_code=201)
-def add_dependency(body: DependencyIn, request: Request, db: Session = Depends(get_db), admin: User = Depends(require_admin)):
+def add_dependency(body: DependencyIn, request: Request, db: Session = Depends(get_db), admin: User = Depends(require_perm("servers"))):
     if body.source_id == body.target_id:
         raise HTTPException(422, "A service cannot depend on itself")
     src, tgt = db.get(Service, body.source_id), db.get(Service, body.target_id)
@@ -98,7 +98,7 @@ def add_dependency(body: DependencyIn, request: Request, db: Session = Depends(g
 
 
 @router.delete("/dependencies/{dep_id}")
-def delete_dependency(dep_id: int, request: Request, db: Session = Depends(get_db), admin: User = Depends(require_admin)):
+def delete_dependency(dep_id: int, request: Request, db: Session = Depends(get_db), admin: User = Depends(require_perm("servers"))):
     d = db.get(ServiceDependency, dep_id)
     if not d:
         raise HTTPException(404, "Dependency not found")

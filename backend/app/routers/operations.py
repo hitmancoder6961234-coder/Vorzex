@@ -3,7 +3,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..core.db import get_db
-from ..core.deps import client_ip, current_user, require_admin
+from ..core.deps import client_ip, current_user, require_perm
 from ..models import (Alert, Incident, IncidentEvent, InfraEvent, Investigation, Notification, Recommendation,
                       Server, User, utcnow)
 from ..schemas import IncidentAction
@@ -41,7 +41,7 @@ def list_alerts(window=Depends(time_window), severity: str | None = None, status
 
 @router.post("/alerts/{alert_id}/{action}")
 def alert_action(alert_id: int, action: str, request: Request, db: Session = Depends(get_db),
-                 admin: User = Depends(require_admin)):
+                 admin: User = Depends(require_perm("incidents"))):
     a = db.get(Alert, alert_id)
     if not a:
         raise HTTPException(404, "Alert not found")
@@ -96,7 +96,7 @@ def get_incident(incident_id: int, db: Session = Depends(get_db), _: User = Depe
 
 @router.post("/incidents/{incident_id}/{action}")
 def incident_action(incident_id: int, action: str, request: Request, body: IncidentAction | None = None,
-                    db: Session = Depends(get_db), admin: User = Depends(require_admin)):
+                    db: Session = Depends(get_db), admin: User = Depends(require_perm("incidents"))):
     i = db.get(Incident, incident_id)
     if not i:
         raise HTTPException(404, "Incident not found")

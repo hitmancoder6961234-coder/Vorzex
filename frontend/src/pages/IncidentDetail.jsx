@@ -12,7 +12,8 @@ import {
 
 export default function IncidentDetail() {
   const { id } = useParams();
-  const { isAdmin } = useAuth();
+  const { can } = useAuth();
+  const isAdmin = can("incidents"); // owner, or an administrator the owner granted "incidents"
   const q = useApi(["incident", id], `/api/incidents/${id}`, { refetchInterval: 15000 });
   const [resolveOpen, setResolveOpen] = useState(false);
   const [note, setNote] = useState("");

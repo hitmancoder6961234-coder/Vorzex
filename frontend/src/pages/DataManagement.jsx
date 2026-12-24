@@ -9,7 +9,8 @@ import {
 } from "../components/ui";
 
 export default function DataManagement() {
-  const { isAdmin } = useAuth();
+  const { can } = useAuth();
+  const isAdmin = can("data"); // owner, or an administrator the owner granted "data"
   const q = useApi("data", "/api/data");
   const [r, setR] = useState(null);
   const [confirm, setConfirm] = useState(null);

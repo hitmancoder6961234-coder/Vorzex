@@ -10,7 +10,8 @@ import { Button, Callout, Card, DemoBadge, EmptyState, PageHeader, Pagination, Q
 export default function Recommendations() {
   const [approval, setApproval] = useState("pending");
   const [page, setPage] = useState(1);
-  const { isAdmin } = useAuth();
+  const { can } = useAuth();
+  const isAdmin = can("incidents"); // owner, or an administrator the owner granted "incidents"
   const q = useApi(["recommendations", approval, page], `/api/recommendations${qs({ approval, page, size: 10 })}`);
   const decide = useAction(({ id, approval: a }) => api.patch(`/api/recommendations/${id}`, { approval: a }), { success: (_, v) => `Marked ${v.approval}`, invalidate: ["recommendations", "dashboard"] });
   return (

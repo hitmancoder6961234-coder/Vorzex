@@ -13,7 +13,8 @@ export default function Predictions() {
   const [range, setRange] = useState({ range: "7d" });
   const [f, setF] = useState({ risk: "", method: "", status: "active" });
   const [page, setPage] = useState(1);
-  const { isAdmin } = useAuth();
+  const { can } = useAuth();
+  const isAdmin = can("incidents"); // owner, or an administrator the owner granted "incidents"
   const ml = useApi("ml-config", "/api/ml/config");
   const q = useApi(["predictions", range, f, page], `/api/predictions${qs({ ...toParams(range), ...f, page, size: 12 })}`, { refetchInterval: 60000 });
   const dismiss = useAction((id) => api.patch(`/api/predictions/${id}`, { status: "dismissed" }), { success: "Prediction dismissed", invalidate: ["predictions"] });

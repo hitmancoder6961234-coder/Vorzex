@@ -10,7 +10,8 @@ import { useAuth } from "../lib/auth";
 import { useApi } from "../lib/hooks";
 import { useTheme } from "../lib/theme";
 import { useInstallPrompt } from "../lib/pwa";
-import { cx, IconButton, StatusDot } from "./ui";
+import SearchPalette, { SearchTrigger } from "./SearchPalette";
+import { cx, IconButton, StatusDot, useLockScroll } from "./ui";
 
 export const NAV = [
   { group: "Overview", items: [
@@ -45,7 +46,7 @@ export const NAV = [
     { to: "/profile", label: "My Profile", icon: UserRound },
     { to: "/admins", label: "Administrators", icon: ShieldCheck, ownerOnly: true },
     { to: "/users", label: "User Management", icon: Users },
-    { to: "/audit", label: "Audit Logs", icon: ClipboardList },
+    { to: "/audit", label: "Audit Logs", icon: ClipboardList, perm: "audit" },
     { to: "/data", label: "Data Management", icon: Database },
     { to: "/settings", label: "Settings", icon: Settings },
   ] },
@@ -66,12 +67,13 @@ function Logo({ collapsed }) {
   );
 }
 
-const visible = (it, user) => !it.ownerOnly || user?.role === "owner";
+const visible = (it, user) => (!it.ownerOnly || user?.role === "owner")
+  && (!it.perm || user?.role === "owner" || (user?.role === "admin" && (user.permissions || []).includes(it.perm)));
 
 function NavList({ collapsed, onNavigate, counts }) {
   const { user } = useAuth();
   return (
-    <nav className="scroll-thin flex-1 space-y-5 overflow-y-auto px-3 pb-6 pt-2" aria-label="Main">
+    <nav className="scroll-thin flex-1 space-y-5 overflow-y-auto overscroll-contain px-3 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-2" aria-label="Main">
       {NAV.map((g) => (
         <div key={g.group}>
           {collapsed ? <div className="mx-2 mb-2 h-px bg-line" /> : (
@@ -145,51 +147,6 @@ function UserMenu() {
   );
 }
 
-function QuickFind() {
-  const [open, setOpen] = useState(false);
-  const [q, setQ] = useState("");
-  const nav = useNavigate();
-  const { user } = useAuth();
-  useEffect(() => {
-    const h = (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setOpen(true); } };
-    window.addEventListener("keydown", h);
-    return () => window.removeEventListener("keydown", h);
-  }, []);
-  const results = ALL.filter((i) => visible(i, user) && i.label.toLowerCase().includes(q.toLowerCase()));
-  return (
-    <>
-      <button type="button" onClick={() => setOpen(true)}
-        className="hidden h-9 w-60 items-center gap-2 rounded-lg border border-line bg-surface-2 px-3 text-sm text-faint transition hover:border-line-strong md:flex">
-        <SearchIcon className="size-4" aria-hidden /> Jump to page…
-        <kbd className="ml-auto rounded border border-line bg-surface px-1.5 font-mono text-[10px]">Ctrl K</kbd>
-      </button>
-      <IconButton label="Jump to page" icon={SearchIcon} onClick={() => setOpen(true)} className="md:hidden" />
-      {open && (
-        <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/50 p-4 pt-[12vh]" onClick={() => setOpen(false)}>
-          <div className="card w-full max-w-md overflow-hidden" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Jump to page">
-            <div className="flex items-center gap-2 border-b border-line px-3">
-              <SearchIcon className="size-4 text-faint" aria-hidden />
-              <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Type a page name…"
-                onKeyDown={(e) => { if (e.key === "Enter" && results[0]) { nav(results[0].to); setOpen(false); setQ(""); } if (e.key === "Escape") setOpen(false); }}
-                className="h-12 flex-1 bg-transparent text-sm text-fg outline-none placeholder:text-faint" />
-            </div>
-            <ul className="scroll-thin max-h-80 overflow-y-auto p-1.5">
-              {results.map((r) => (
-                <li key={r.to}>
-                  <button type="button" onClick={() => { nav(r.to); setOpen(false); setQ(""); }}
-                    className="flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-sm text-fg hover:bg-surface-3">
-                    <r.icon className="size-4 text-muted" aria-hidden />{r.label}
-                  </button>
-                </li>
-              ))}
-              {!results.length && <li className="px-3 py-6 text-center text-sm text-muted">No page matches “{q}”</li>}
-            </ul>
-          </div>
-        </div>
-      )}
-    </>
-  );
-}
 
 function MlPill() {
   const { data } = useApi("ml-config", "/api/ml/config", { refetchInterval: 30000 });
@@ -208,6 +165,8 @@ function MlPill() {
 export default function Layout() {
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem("vorzex-nav") === "collapsed");
   const [drawer, setDrawer] = useState(false);
+  const swipe = useRef(null);
+  useLockScroll(drawer);
   const [theme, toggleTheme] = useTheme();
   const { user } = useAuth();
   const loc = useLocation();
@@ -240,9 +199,17 @@ export default function Layout() {
 
       {/* mobile drawer */}
       {drawer && (
-        <div className="fixed inset-0 z-50 lg:hidden">
-          <div className="absolute inset-0 bg-black/50" onClick={() => setDrawer(false)} />
-          <aside className="absolute inset-y-0 left-0 flex w-[84%] max-w-80 flex-col bg-surface shadow-2xl">
+        <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="Menu"
+          onKeyDown={(e) => e.key === "Escape" && setDrawer(false)}
+          onTouchStart={(e) => { swipe.current = { x: e.touches[0].clientX, y: e.touches[0].clientY }; }}
+          onTouchEnd={(e) => {
+            // swipe left closes the menu
+            const t = e.changedTouches[0], s0 = swipe.current;
+            if (s0 && s0.x - t.clientX > 60 && Math.abs(s0.x - t.clientX) > Math.abs(s0.y - t.clientY)) setDrawer(false);
+            swipe.current = null;
+          }}>
+          <div className="vz-fade absolute inset-0 touch-none bg-black/50 backdrop-blur-sm" onClick={() => setDrawer(false)} />
+          <aside className="vz-slide absolute inset-y-0 left-0 flex w-[84%] max-w-80 flex-col overscroll-contain bg-surface pt-[env(safe-area-inset-top)] shadow-2xl">
             <div className="flex h-16 items-center justify-between border-b border-line px-4">
               <Logo />
               <IconButton label="Close menu" icon={X} onClick={() => setDrawer(false)} />
@@ -257,9 +224,9 @@ export default function Layout() {
           <IconButton label="Open menu" icon={Menu} onClick={() => setDrawer(true)} className="lg:hidden" />
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-semibold text-fg lg:hidden">{current?.label || "Vorzex"}</p>
-            <div className="hidden lg:block"><QuickFind /></div>
+            <div className="hidden lg:block"><SearchTrigger wide /></div>
           </div>
-          <div className="lg:hidden"><QuickFind /></div>
+          <div className="lg:hidden"><SearchTrigger /></div>
           <MlPill />
           <Link to="/notifications" aria-label={`Notifications${unread ? `, ${unread} unread` : ""}`}
             className="relative inline-flex size-9 items-center justify-center rounded-lg text-muted transition hover:bg-surface-3 hover:text-fg">
@@ -277,8 +244,9 @@ export default function Layout() {
           </div>
         )}
 
-        <main className="mx-auto w-full max-w-[1600px] px-3 pb-24 pt-4 sm:px-6 sm:pt-6 lg:pb-10">
+        <main className="mx-auto w-full max-w-[1600px] overflow-x-clip px-3 pb-24 pt-4 sm:px-6 sm:pt-6 lg:pb-10">
           <Outlet />
+          <SearchPalette nav={NAV} />
         </main>
       </div>
 

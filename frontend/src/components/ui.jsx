@@ -351,12 +351,30 @@ export function Pagination({ page, pages, total, onPage }) {
 }
 
 /* ---------- overlays ---------- */
-function useLockScroll(open) {
+/**
+ * Freeze the page behind an overlay. overflow:hidden alone does not stop touch scrolling in mobile
+ * browsers, so the body is pinned with position:fixed at the current offset and restored afterwards.
+ * Reference-counted, so stacked overlays (menu -> dialog) unlock only when the last one closes.
+ */
+let lockCount = 0;
+let lockState = null;
+export function useLockScroll(open) {
   useEffect(() => {
-    if (!open) return;
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => { document.body.style.overflow = prev; };
+    if (!open) return undefined;
+    if (lockCount++ === 0) {
+      const b = document.body;
+      lockState = { y: window.scrollY, style: b.getAttribute("style") || "", path: window.location.pathname };
+      Object.assign(b.style, { position: "fixed", top: `-${lockState.y}px`, left: "0", right: "0", width: "100%", overflow: "hidden" });
+      document.documentElement.style.overscrollBehavior = "none";
+    }
+    return () => {
+      if (--lockCount > 0 || !lockState) return;
+      document.body.setAttribute("style", lockState.style);
+      document.documentElement.style.overscrollBehavior = "";
+      // Back where the user was, unless the overlay navigated to another page.
+      if (window.location.pathname === lockState.path) window.scrollTo(0, lockState.y);
+      lockState = null;
+    };
   }, [open]);
 }
 

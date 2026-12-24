@@ -3,7 +3,7 @@ import { Background, Controls, Handle, MarkerType, Position, ReactFlow } from "@
 import "@xyflow/react/dist/style.css";
 import { ArrowRight, Box, Container, Database, Globe, HardDrive, Layers, Plus, Server, Trash2, Waypoints } from "lucide-react";
 import { api } from "../lib/api";
-import { useAction, useApi } from "../lib/hooks";
+import { useAction, useApi, usePhone } from "../lib/hooks";
 import { useAuth } from "../lib/auth";
 import ServiceForm from "../components/ServiceForm";
 import {
@@ -17,8 +17,8 @@ function ServiceNode({ data }) {
   const Icon = KIND_ICON[data.kind] || Box;
   const tone = data.status === "down" ? "border-crit" : data.status === "degraded" ? "border-warn" : data.status === "up" ? "border-good/60" : "border-line-strong";
   return (
-    <div className={cx("w-[190px] rounded-xl border-2 bg-surface px-3 py-2.5 shadow-sm", tone, data.root && "ring-4 ring-crit/20")}>
-      <Handle type="target" position={Position.Left} className="!size-2 !border-0 !bg-line-strong" />
+    <div className={cx("rounded-xl border-2 bg-surface px-3 py-2.5 shadow-sm", data.vertical ? "w-[156px]" : "w-[190px]", tone, data.root && "ring-4 ring-crit/20")}>
+      <Handle type="target" position={data.vertical ? Position.Top : Position.Left} className="!size-2 !border-0 !bg-line-strong" />
       <div className="flex items-center gap-2">
         <Icon className="size-4 shrink-0 text-muted" aria-hidden />
         <span className="truncate text-nav font-semibold text-fg">{data.name}</span>
@@ -29,14 +29,16 @@ function ServiceNode({ data }) {
         <span className="truncate">· {data.server_name || "unattached"}</span>
       </div>
       {data.root && <p className="mt-1 text-2xs font-semibold text-crit-fg">Probable origin</p>}
-      <Handle type="source" position={Position.Right} className="!size-2 !border-0 !bg-line-strong" />
+      <Handle type="source" position={data.vertical ? Position.Bottom : Position.Right} className="!size-2 !border-0 !bg-line-strong" />
     </div>
   );
 }
 const nodeTypes = { service: ServiceNode };
 
-/** Layered layout: a service is placed one column right of everything that depends on it. */
-function layout(nodes, edges) {
+/** Layered layout: a service is placed one layer after everything that depends on it.
+ *  Desktop: layers are columns (left -> right). Phones: layers are rows (top -> bottom), at most two
+ *  services side by side, so the graph fits the screen at full size instead of being zoomed out. */
+function layout(nodes, edges, vertical) {
   const deps = new Map(nodes.map((n) => [n.id, []]));
   edges.forEach((e) => deps.get(e.source_id)?.push(e.target_id));
   const level = new Map();
@@ -50,17 +52,35 @@ function layout(nodes, edges) {
     return l;
   };
   nodes.forEach((n) => visit(n.id));
-  const cols = {};
-  return nodes.map((n) => {
-    const l = level.get(n.id) || 0;
-    const row = (cols[l] = (cols[l] ?? -1) + 1);
-    return { x: l * 260, y: row * 110 };
+  if (!vertical) {
+    const cols = {};
+    return { pos: nodes.map((n) => {
+      const l = level.get(n.id) || 0;
+      const row = (cols[l] = (cols[l] ?? -1) + 1);
+      return { x: l * 260, y: row * 110 };
+    }), rows: 0 };
+  }
+  const PER_ROW = 2, W = 156, GAP = 18, ROW_H = 150;
+  const byLevel = {};
+  nodes.forEach((n, i) => { (byLevel[level.get(n.id) || 0] ||= []).push(i); });
+  const pos = new Array(nodes.length);
+  let row = 0;
+  Object.keys(byLevel).map(Number).sort((a, b) => a - b).forEach((l) => {
+    const idx = byLevel[l];
+    for (let s = 0; s < idx.length; s += PER_ROW) {
+      const chunk = idx.slice(s, s + PER_ROW);
+      chunk.forEach((ni, k) => { pos[ni] = { x: (k - (chunk.length - 1) / 2) * (W + GAP) - W / 2, y: row * ROW_H }; });
+      row += 1;
+    }
   });
+  return { pos, rows: row };
 }
 
 export default function Dependencies() {
   const q = useApi("dependencies", "/api/dependencies", { refetchInterval: 60000 });
-  const { isAdmin } = useAuth();
+  const { can } = useAuth();
+  const isAdmin = can("servers"); // owner, or an administrator the owner granted "servers"
+  const phone = usePhone();
   const [svcOpen, setSvcOpen] = useState(false);
   const [editSvc, setEditSvc] = useState(null);
   const [depOpen, setDepOpen] = useState(false);
@@ -70,22 +90,23 @@ export default function Dependencies() {
   const rmDep = useAction((id) => api.del(`/api/dependencies/${id}`), { success: "Dependency removed", invalidate: ["dependencies"] });
   const rmSvc = useAction((id) => api.del(`/api/services/${id}`), { success: "Service deleted", invalidate: ["dependencies", "services"], onSuccess: () => setDelSvc(null) });
 
-  const { nodes, edges } = useMemo(() => {
-    if (!q.data) return { nodes: [], edges: [] };
+  const { nodes, edges, rows } = useMemo(() => {
+    if (!q.data) return { nodes: [], edges: [], rows: 0 };
     const roots = new Set(q.data.analysis.root_components.map((r) => r.id));
-    const pos = layout(q.data.nodes, q.data.edges);
+    const { pos, rows } = layout(q.data.nodes, q.data.edges, phone);
     return {
-      nodes: q.data.nodes.map((n, i) => ({ id: String(n.id), type: "service", position: pos[i], data: { ...n, root: roots.has(n.id) } })),
+      rows,
+      nodes: q.data.nodes.map((n, i) => ({ id: String(n.id), type: "service", position: pos[i], data: { ...n, root: roots.has(n.id), vertical: phone } })),
       edges: q.data.edges.map((e) => {
         const tgt = q.data.nodes.find((n) => n.id === e.target_id);
         const bad = tgt && ["down", "degraded"].includes(tgt.status);
         return { id: String(e.id), source: String(e.source_id), target: String(e.target_id), animated: bad, label: e.description || undefined,
           style: { stroke: bad ? "var(--crit)" : "var(--line-strong)", strokeWidth: 1.75 },
-          labelStyle: { fontSize: 10, fill: "var(--muted)" }, labelBgStyle: { fill: "var(--surface)" },
+          labelStyle: { fontSize: phone ? 12 : 10, fill: "var(--muted)" }, labelBgStyle: { fill: "var(--surface)" },
           markerEnd: { type: MarkerType.ArrowClosed, color: bad ? "var(--crit)" : "var(--line-strong)" } };
       }),
     };
-  }, [q.data]);
+  }, [q.data, phone]);
 
   if (q.isError) return <ErrorState error={q.error} onRetry={q.refetch} />;
   const a = q.data?.analysis;
@@ -101,12 +122,16 @@ export default function Dependencies() {
       {q.isLoading ? <Card><LoadingBlock rows={6} /></Card> : !q.data.nodes.length ? (
         <Card><EmptyState icon={Waypoints} title="No services yet" description="Add services, then connect them to describe how failures can propagate." /></Card>
       ) : (
-        <div className="grid gap-4 xl:grid-cols-[1fr_340px]">
-          <Card className="h-[420px] overflow-hidden sm:h-[560px]">
-            <ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} fitView fitViewOptions={{ padding: 0.2 }} minZoom={0.3}
-              nodesDraggable nodesConnectable={false} proOptions={{ hideAttribution: true }} style={{ background: "var(--surface)" }}>
+        <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
+          <Card className="overflow-hidden sm:h-[560px]" style={phone ? { height: Math.max(260, rows * 150 + 60) } : undefined}>
+            <ReactFlow key={phone ? "v" : "h"} nodes={nodes} edges={edges} nodeTypes={nodeTypes} fitView
+              fitViewOptions={phone ? { padding: 0.08, minZoom: 0.85, maxZoom: 1 } : { padding: 0.2 }}
+              minZoom={phone ? 0.6 : 0.3} maxZoom={phone ? 1.6 : 2}
+              // phones: one-finger swipes scroll the page instead of panning the canvas
+              panOnDrag={!phone} zoomOnScroll={!phone} zoomOnPinch={!phone} preventScrolling={!phone} zoomOnDoubleClick={!phone}
+              nodesDraggable={!phone} nodesConnectable={false} proOptions={{ hideAttribution: true }} style={{ background: "var(--surface)" }}>
               <Background color="var(--grid)" gap={22} />
-              <Controls showInteractive={false} className="!shadow-none [&>button]:!border-line [&>button]:!bg-surface [&>button]:!fill-[var(--muted)]" />
+              <Controls showInteractive={false} showZoom={!phone} showFitView={!phone} className="!shadow-none [&>button]:!border-line [&>button]:!bg-surface [&>button]:!fill-[var(--muted)]" />
             </ReactFlow>
           </Card>
           <div className="space-y-4">

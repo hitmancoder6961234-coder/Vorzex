@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { api } from "./api";
@@ -18,3 +19,17 @@ export function useAction(fn, { success, invalidate = [], onSuccess } = {}) {
     onError: (err) => toast.error(err.message || "Request failed"),
   });
 }
+
+/** True while the viewport matches the media query (updates on resize / rotation). */
+export function useMediaQuery(query) {
+  const [match, setMatch] = useState(() => typeof window !== "undefined" && window.matchMedia(query).matches);
+  useEffect(() => {
+    const m = window.matchMedia(query);
+    const on = () => setMatch(m.matches);
+    on();
+    m.addEventListener("change", on);
+    return () => m.removeEventListener("change", on);
+  }, [query]);
+  return match;
+}
+export const usePhone = () => useMediaQuery("(max-width: 639px)");

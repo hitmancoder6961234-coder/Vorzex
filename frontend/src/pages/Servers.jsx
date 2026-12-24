@@ -13,7 +13,8 @@ import {
 
 export default function Servers() {
   const q = useApi("servers", "/api/servers");
-  const { isAdmin } = useAuth();
+  const { can } = useAuth();
+  const isAdmin = can("servers"); // owner, or an administrator the owner granted "servers"
   const [params, setParams] = useSearchParams();
   const [edit, setEdit] = useState(null);
   const [formOpen, setFormOpen] = useState(false);

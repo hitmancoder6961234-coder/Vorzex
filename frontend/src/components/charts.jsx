@@ -4,6 +4,7 @@ import {
   ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from "recharts";
 import { LineChart as LineIcon, Table2 } from "lucide-react";
+import { usePhone } from "../lib/hooks";
 import { Card, CardHeader, cx, DemoBadge, EmptyState, IconButton, Skeleton } from "./ui";
 
 // Categorical slots in fixed order (validated palette; colour follows the entity, never its rank).
@@ -100,6 +101,7 @@ export function TimeSeriesCard({
   markers = [], demo, emptyText = "No samples in this time range", icon, className, action,
 }) {
   const [table, setTable] = useState(false);
+  const phone = usePhone();
   const colored = series.map((s, i) => ({ ...s, color: s.color || SERIES[i % SERIES.length] }));
   const span = rows.length > 1 ? rows[rows.length - 1].t - rows[0].t : 0;
   const latest = rows.length && series.length === 1 ? rows[rows.length - 1][series[0].key] : undefined;
@@ -121,7 +123,7 @@ export function TimeSeriesCard({
           : (
             <div style={{ height }} className="pr-3">
               <ResponsiveContainer width="100%" height="100%">
-                <Chart data={rows} margin={{ top: 6, right: 6, bottom: 0, left: 0 }}>
+                <Chart data={rows} margin={{ top: 6, right: phone ? 18 : 6, bottom: 0, left: 0 }}>
                   {area && (
                     <defs>
                       {colored.map((s) => (
@@ -134,8 +136,8 @@ export function TimeSeriesCard({
                   )}
                   <CartesianGrid stroke="var(--grid)" vertical={false} />
                   <XAxis dataKey="t" type="number" scale="time" domain={["dataMin", "dataMax"]} tick={AXIS} tickLine={false}
-                    axisLine={{ stroke: "var(--line)" }} tickFormatter={(v) => tickTime(v, span)} minTickGap={36} />
-                  <YAxis tick={AXIS} tickLine={false} axisLine={false} width={66} tickFormatter={(v) => String(format(v)).replace(/\.0+(?=\s|%|$)/, "").replace(/(\.\d)\d+/, "$1")}
+                    axisLine={{ stroke: "var(--line)" }} tickFormatter={(v) => tickTime(v, span)} minTickGap={phone ? 44 : 36} />
+                  <YAxis tick={AXIS} tickLine={false} axisLine={false} width={phone ? 50 : 66} tickFormatter={(v) => String(format(v)).replace(/\.0+(?=\s|%|$)/, "").replace(/(\.\d)\d+/, "$1")}
                     domain={[0, yMax ?? "auto"]} allowDataOverflow={false} />
                   <Tooltip content={<ChartTooltip format={format} series={colored} />} cursor={{ stroke: "var(--line-strong)", strokeWidth: 1 }}
                     isAnimationActive={false} />

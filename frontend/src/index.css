@@ -125,11 +125,14 @@ body {
 }
 .tabular { font-variant-numeric: tabular-nums; }
 @layer components {
-  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); min-width: 0; }
+  /* grid and flex children may shrink below their content (wide tables scroll inside instead of widening the page) */
 }
 .scroll-thin { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
 .recharts-surface:focus, .recharts-wrapper:focus { outline: none; }
+/* the search field sits in its own framed panel, which already shows focus */
+.vz-search-input:focus-visible { outline: none; }
 .react-flow__attribution { display: none; }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 @media print {
@@ -167,3 +170,13 @@ body {
   .recharts-default-tooltip { font-size: 13px !important; }
 }
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; }
+
+/* search palette entrance */
+@keyframes vz-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes vz-drop { from { opacity: 0; transform: translateY(-8px) scale(.99); } to { opacity: 1; transform: none; } }
+.vz-fade { animation: vz-fade .14s ease-out; }
+.vz-drop { animation: vz-drop .16s ease-out; }
+@keyframes vz-slide { from { transform: translateX(-100%); } to { transform: none; } }
+.vz-slide { animation: vz-slide .2s cubic-bezier(.2,.8,.2,1); }
+/* never let the page get wider than the phone (that is what makes mobile browsers zoom out) */
+html, body { max-width: 100%; overflow-x: clip; }

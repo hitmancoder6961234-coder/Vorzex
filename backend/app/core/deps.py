@@ -40,6 +40,32 @@ def require_admin(user: User = Depends(current_user)) -> User:
     return user
 
 
+# What the owner can grant to each administrator. The owner always has every permission;
+# viewers have none (read-only).
+PERMISSIONS = {
+    "servers": "Add, edit and delete servers, services and dependencies",
+    "incidents": "Acknowledge and resolve alerts and incidents; review anomalies, predictions and recommendations",
+    "settings": "Change monitoring interval, thresholds and notification settings",
+    "ml": "Connect and configure the AI model API; manage experiments",
+    "data": "Load or remove demo data, retention, cleanup and exports",
+    "users": "Add and manage viewer accounts",
+    "audit": "View audit logs",
+}
+
+
+def has_perm(user: User, perm: str) -> bool:
+    return user.role == "owner" or (user.role == "admin" and perm in (user.permissions or []))
+
+
+def require_perm(perm: str):
+    def dep(user: User = Depends(current_user)) -> User:
+        if not has_perm(user, perm):
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "You do not have permission for this. Ask the owner to grant it.")
+        return user
+    dep.__name__ = f"require_perm_{perm}"
+    return dep
+
+
 def require_owner(user: User = Depends(current_user)) -> User:
     if user.role != "owner":
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the owner can do this")

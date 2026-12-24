@@ -25,7 +25,8 @@ const KIND_LABEL = { metric: "Metrics", log: "Logs", event: "Events & alerts", d
 
 function Detail({ id }) {
   const q = useApi(["investigation", id], `/api/investigations/${id}`);
-  const { isAdmin } = useAuth();
+  const { can } = useAuth();
+  const isAdmin = can("incidents"); // owner, or an administrator the owner granted "incidents"
   const [confirm, setConfirm] = useState(false);
   const rerun = useAction(() => api.post(`/api/incidents/${q.data.incident_id}/investigate`), { success: "New investigation started — refresh in a few seconds", invalidate: ["investigations"] });
   const conf = useAction(() => api.post(`/api/incidents/${q.data.incident_id}/confirm`), { success: "Root cause confirmed", invalidate: [["investigation", id], "investigations", "incidents"], onSuccess: () => setConfirm(false) });

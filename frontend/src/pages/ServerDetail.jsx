@@ -17,7 +17,8 @@ import {
 export default function ServerDetail() {
   const { id } = useParams();
   const q = useApi(["server", id], `/api/servers/${id}`, { refetchInterval: 30000 });
-  const { isAdmin } = useAuth();
+  const { can } = useAuth();
+  const isAdmin = can("servers"); // owner, or an administrator the owner granted "servers"
   const nav = useNavigate();
   const [tab, setTab] = useState("metrics");
   const [range, setRange] = useState({ range: "24h" });

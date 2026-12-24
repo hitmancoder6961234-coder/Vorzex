@@ -32,7 +32,8 @@ function MetricGrid({ title, data, fields }) {
 const KINDS = ["cpu_stress", "memory_pressure", "disk_exhaustion", "db_connection_saturation", "app_degradation", "network_interruption", "other"];
 
 export default function MlEvaluation() {
-  const { isAdmin } = useAuth();
+  const { can } = useAuth();
+  const isAdmin = can("ml"); // owner, or an administrator the owner granted "ml"
   const q = useApi("evaluation", "/api/evaluation");
   const exps = useApi("experiments", "/api/experiments");
   const servers = useApi("servers", "/api/servers");

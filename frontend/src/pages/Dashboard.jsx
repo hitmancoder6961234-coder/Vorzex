@@ -33,7 +33,8 @@ function ListCard({ title, icon, to, items, empty, render, loading }) {
 export default function Dashboard() {
   const [range, setRange] = useState({ range: "24h" });
   const nav = useNavigate();
-  const { isAdmin } = useAuth();
+  const { can } = useAuth();
+  const isAdmin = can("servers"); // owner, or an administrator the owner granted "servers"
   const q = useApi(["dashboard", range], `/api/dashboard${qs(toParams(range))}`, { refetchInterval: 60000 });
   const health = useApi("system-health", "/api/system/health", { refetchInterval: 60000 });
   const loadDemo = useAction(() => api.post("/api/data/demo"), { success: "Demo data loaded (labelled DEMO DATA)", invalidate: ["dashboard"] });

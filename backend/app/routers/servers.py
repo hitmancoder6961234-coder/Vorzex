@@ -5,7 +5,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..core.db import get_db
-from ..core.deps import client_ip, current_user, require_admin
+from ..core.deps import client_ip, current_user, require_perm
 from ..models import (Alert, Anomaly, InfraEvent, MetricSample, Prediction, Server, Service, User)
 from ..schemas import ServerIn, ServerPatch
 from ..services import audit, prometheus, settings_store
@@ -37,7 +37,7 @@ def list_servers(db: Session = Depends(get_db), _: User = Depends(current_user))
 
 
 @router.post("", status_code=201)
-def create_server(body: ServerIn, request: Request, db: Session = Depends(get_db), admin: User = Depends(require_admin)):
+def create_server(body: ServerIn, request: Request, db: Session = Depends(get_db), admin: User = Depends(require_perm("servers"))):
     if db.scalar(select(Server).where(Server.name == body.name)):
         raise HTTPException(409, "A server with this name already exists")
     if body.exporter_target and db.scalar(select(Server).where(Server.exporter_target == body.exporter_target)):
@@ -69,7 +69,7 @@ def get_server(server_id: int, db: Session = Depends(get_db), _: User = Depends(
 
 @router.patch("/{server_id}")
 def update_server(server_id: int, body: ServerPatch, request: Request, db: Session = Depends(get_db),
-                  admin: User = Depends(require_admin)):
+                  admin: User = Depends(require_perm("servers"))):
     s = db.get(Server, server_id)
     if not s:
         raise HTTPException(404, "Server not found")
@@ -90,7 +90,7 @@ def update_server(server_id: int, body: ServerPatch, request: Request, db: Sessi
 
 
 @router.delete("/{server_id}")
-def delete_server(server_id: int, request: Request, db: Session = Depends(get_db), admin: User = Depends(require_admin)):
+def delete_server(server_id: int, request: Request, db: Session = Depends(get_db), admin: User = Depends(require_perm("servers"))):
     s = db.get(Server, server_id)
     if not s:
         raise HTTPException(404, "Server not found")

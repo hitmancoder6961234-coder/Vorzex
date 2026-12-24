@@ -54,7 +54,8 @@ function AlertsTab() {
   const [range, setRange] = useState({ range: "24h" });
   const [f, setF] = useState({ status: "active", severity: "" });
   const [page, setPage] = useState(1);
-  const { isAdmin } = useAuth();
+  const { can } = useAuth();
+  const isAdmin = can("incidents"); // owner, or an administrator the owner granted "incidents"
   const nav = useNavigate();
   const q = useApi(["alerts", range, f, page], `/api/alerts${qs({ ...toParams(range), ...f, page, size: 20 })}`, { refetchInterval: 30000 });
   const act = useAction(({ id, action }) => api.post(`/api/alerts/${id}/${action}`), { success: (_, v) => `Alert ${v.action === "resolve" ? "resolved" : "acknowledged"}`, invalidate: ["alerts", "dashboard"] });

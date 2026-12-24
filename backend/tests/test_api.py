@@ -129,7 +129,8 @@ def test_owner_role_and_admin_management(client):
 
     assert client.get("/api/auth/me").json()["role"] == "owner"
     # owner adds an administrator and a viewer (usernames may contain @)
-    r = client.post("/api/users", json={"username": "ops@example.host", "password": "Admin-Pass-123", "role": "admin"})
+    r = client.post("/api/users", json={"username": "ops@example.host", "password": "Admin-Pass-123", "role": "admin",
+                                          "permissions": ["users"]})
     assert r.status_code == 201, r.text
     admin_id = r.json()["id"]
     viewer_id = client.post("/api/users", json={"username": "viewer1", "password": "Viewer-Pass-123", "role": "viewer"}).json()["id"]
@@ -158,3 +159,46 @@ def test_profile_update_and_activity(client):
     assert client.get("/api/auth/me").json()["job_title"] == "SRE"
     acts = client.get("/api/auth/activity").json()
     assert any(a["action"] == "profile_updated" for a in acts)
+
+
+def test_global_search(client):
+    client.post("/api/servers", json={"name": "search-target-01", "exporter_target": "10.9.8.7:9100"})
+    r = client.get("/api/search", params={"q": "search-target"})
+    assert r.status_code == 200
+    assert [s["title"] for s in r.json()["servers"]] == ["search-target-01"]
+    assert client.get("/api/search", params={"q": "10.9.8"}).json()["servers"][0]["url"].startswith("/servers/")
+    # code lookups never error, even for ids that do not exist
+    assert client.get("/api/search", params={"q": "INC-999999"}).json()["incidents"] == []
+    # LIKE wildcards are treated literally
+    assert client.get("/api/search", params={"q": "%"}).json()["servers"] == []
+    assert client.get("/api/search", params={"q": ""}).status_code == 422
+
+
+def test_owner_controls_admin_permissions(client):
+    from fastapi.testclient import TestClient
+    from app.main import app
+
+    r = client.post("/api/users", json={"username": "limited-admin", "password": "Admin-Pass-123", "role": "admin",
+                                        "permissions": ["incidents"]})
+    assert r.status_code == 201 and r.json()["permissions"] == ["incidents"]
+    aid = r.json()["id"]
+    assert len(client.get("/api/auth/permissions").json()) == 7
+    with TestClient(app) as other:
+        other.post("/api/auth/login", json={"username": "limited-admin", "password": "Admin-Pass-123"})
+        me = other.get("/api/auth/me").json()
+        assert me["role"] == "admin" and me["permissions"] == ["incidents"]
+        # not granted -> refused by the server, not just hidden in the UI
+        assert other.post("/api/servers", json={"name": "nope-01"}).status_code == 403
+        assert other.put("/api/settings/thresholds", json={}).status_code == 403
+        assert other.get("/api/audit").status_code == 403
+        assert other.post("/api/users", json={"username": "v2", "password": "Viewer-Pass-123", "role": "viewer"}).status_code == 403
+        # an administrator can never grant permissions, not even to themselves
+        assert other.patch(f"/api/users/{aid}", json={"permissions": ["servers"]}).status_code == 403
+        # owner grants "servers": now allowed (checked live, no re-login needed)
+        assert client.patch(f"/api/users/{aid}", json={"permissions": ["incidents", "servers"]}).status_code == 200
+        r = other.post("/api/servers", json={"name": "granted-01"})
+        assert r.status_code == 201, r.text
+        client.delete(f"/api/servers/{r.json()['id']}")
+    # demoting to viewer clears permissions
+    assert client.patch(f"/api/users/{aid}", json={"role": "viewer"}).json()["permissions"] == []
+    client.delete(f"/api/users/{aid}")

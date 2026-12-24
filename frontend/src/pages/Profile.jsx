@@ -16,10 +16,16 @@ const FIELDS = ["full_name", "email", "phone", "job_title", "organization", "loc
 
 const PERMISSIONS = {
   owner: ["Everything an administrator can do", "Add, remove and change administrators", "Cannot be removed or demoted by anyone"],
-  admin: ["Manage servers, services and dependencies", "Change monitoring intervals, thresholds and notifications",
-    "Connect the AI model API and run investigations", "Add viewers and manage data"],
+  // administrators: exactly what the owner granted (see GRANT below)
   viewer: ["View dashboards, alerts, investigations and reports", "Change your own profile and password"],
 };
+
+const GRANT = { servers: "Manage servers, services and dependencies", incidents: "Handle alerts, incidents and recommendations",
+  settings: "Change monitoring and notification settings", ml: "Configure the AI model API", data: "Manage demo data, retention and exports",
+  users: "Add and manage viewer accounts", audit: "View audit logs" };
+const permissionsOf = (u) => u.role === "admin"
+  ? ["View every dashboard, alert and report", ...(u.permissions || []).map((k) => GRANT[k] || k)]
+  : PERMISSIONS[u.role] || [];
 
 const initials = (u) => (u?.full_name || u?.username || "?").split(/[\s@._-]+/).filter((p) => /^[a-z]/i.test(p)).map((p) => p[0]).join("").slice(0, 2).toUpperCase();
 
@@ -83,7 +89,7 @@ function Overview({ user, onEdit }) {
           <div className="px-4 pb-5 pt-3 sm:px-5">
             <RoleBadge role={user.role} />
             <ul className="mt-3 space-y-2 text-sm text-muted">
-              {(PERMISSIONS[user.role] || []).map((p) => (
+              {permissionsOf(user).map((p) => (
                 <li key={p} className="flex gap-2"><span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-accent" aria-hidden />{p}</li>
               ))}
             </ul>

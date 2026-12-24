@@ -3,7 +3,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..core.db import get_db
-from ..core.deps import client_ip, current_user, require_admin
+from ..core.deps import client_ip, current_user, require_perm
 from ..models import Anomaly, Evidence, Incident, Investigation, Prediction, Recommendation, Server, User, utcnow
 from ..schemas import ApprovalPatch, StatusPatch
 from ..services import audit, incidents as incsvc
@@ -42,7 +42,7 @@ def list_anomalies(window=Depends(time_window), server_id: int | None = None, se
 
 @router.patch("/anomalies/{anomaly_id}")
 def update_anomaly(anomaly_id: int, body: StatusPatch, request: Request, db: Session = Depends(get_db),
-                   admin: User = Depends(require_admin)):
+                   admin: User = Depends(require_perm("incidents"))):
     a = db.get(Anomaly, anomaly_id)
     if not a:
         raise HTTPException(404, "Anomaly not found")
@@ -76,7 +76,7 @@ def list_predictions(window=Depends(time_window), server_id: int | None = None, 
 
 @router.patch("/predictions/{pred_id}")
 def update_prediction(pred_id: int, body: StatusPatch, request: Request, db: Session = Depends(get_db),
-                      admin: User = Depends(require_admin)):
+                      admin: User = Depends(require_perm("incidents"))):
     p = db.get(Prediction, pred_id)
     if not p:
         raise HTTPException(404, "Prediction not found")
@@ -131,7 +131,7 @@ def list_recommendations(approval: str | None = None, page: int = 1, size: int =
 
 @router.patch("/recommendations/{rec_id}")
 def decide_recommendation(rec_id: int, body: ApprovalPatch, request: Request, db: Session = Depends(get_db),
-                          admin: User = Depends(require_admin)):
+                          admin: User = Depends(require_perm("incidents"))):
     r = db.get(Recommendation, rec_id)
     if not r:
         raise HTTPException(404, "Recommendation not found")

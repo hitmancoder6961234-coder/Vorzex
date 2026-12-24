@@ -91,7 +91,8 @@ function Health() {
 }
 
 export default function Settings() {
-  const { isAdmin } = useAuth();
+  const { can } = useAuth();
+  const isAdmin = can("settings"); // owner, or an administrator the owner granted "settings"
   const [params, setParams] = useSearchParams();
   const tab = params.get("tab") || "monitoring";
   const q = useApi("settings", "/api/settings");
