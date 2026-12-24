@@ -6,7 +6,7 @@ from pydantic import BaseModel, Field, field_validator
 
 from .services.settings_store import INTERVAL_OPTIONS
 
-Role = Literal["admin", "viewer"]
+Role = Literal["admin", "viewer"]  # assignable roles; "owner" is a single account that cannot be assigned
 ServiceKind = Literal["application", "backend", "database", "container", "storage", "infrastructure"]
 
 
@@ -21,7 +21,7 @@ class ChangePasswordIn(BaseModel):
 
 
 class UserIn(BaseModel):
-    username: str = Field(min_length=3, max_length=64, pattern=r"^[a-zA-Z0-9_.-]+$")
+    username: str = Field(min_length=3, max_length=64, pattern=r"^[a-zA-Z0-9_.@-]+$")
     full_name: str = Field(default="", max_length=120)
     password: str = Field(min_length=10, max_length=256)
     role: Role = "admin"
@@ -32,6 +32,16 @@ class UserPatch(BaseModel):
     role: Role | None = None
     is_active: bool | None = None
     password: str | None = Field(default=None, min_length=10, max_length=256)
+
+
+class ProfileIn(BaseModel):
+    full_name: str | None = Field(default=None, max_length=120)
+    email: str | None = Field(default=None, max_length=254, pattern=r"^$|^[^@\s]+@[^@\s]+\.[^@\s]+$")
+    phone: str | None = Field(default=None, max_length=40, pattern=r"^$|^[0-9+()\-. ]{5,40}$")
+    job_title: str | None = Field(default=None, max_length=120)
+    organization: str | None = Field(default=None, max_length=120)
+    location: str | None = Field(default=None, max_length=120)
+    bio: str | None = Field(default=None, max_length=1000)
 
 
 def _check_interval(v):

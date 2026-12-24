@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Navigate, useSearchParams } from "react-router-dom";
 import { Mail, RefreshCw } from "lucide-react";
 import { api } from "../lib/api";
 import { useAction, useApi } from "../lib/hooks";
@@ -90,34 +90,6 @@ function Health() {
   );
 }
 
-function Account() {
-  const { user, refresh } = useAuth();
-  const [f, setF] = useState({ current_password: "", new_password: "", confirm: "" });
-  const save = useAction((b) => api.post("/api/auth/change-password", b), { success: "Password changed — other sessions were signed out", onSuccess: () => { setF({ current_password: "", new_password: "", confirm: "" }); refresh(); } });
-  const logoutAll = useAction(() => api.post("/api/auth/logout-all"), { success: "Signed out of all sessions", onSuccess: () => window.location.assign("/login") });
-  const mismatch = f.confirm && f.confirm !== f.new_password;
-  return (
-    <div className="grid gap-4 lg:grid-cols-2">
-      <Card>
-        <CardHeader title="Change password" subtitle={`Signed in as ${user?.username} (${user?.role})`} />
-        <form className="space-y-4 px-4 pb-5 pt-4 sm:px-5" onSubmit={(e) => { e.preventDefault(); save.mutate({ current_password: f.current_password, new_password: f.new_password }); }}>
-          <Field label="Current password">{(id) => <Input id={id} type="password" autoComplete="current-password" value={f.current_password} onChange={(e) => setF({ ...f, current_password: e.target.value })} />}</Field>
-          <Field label="New password" hint="At least 10 characters">{(id) => <Input id={id} type="password" autoComplete="new-password" value={f.new_password} onChange={(e) => setF({ ...f, new_password: e.target.value })} />}</Field>
-          <Field label="Confirm new password" error={mismatch ? "Passwords do not match" : ""}>{(id) => <Input id={id} type="password" autoComplete="new-password" value={f.confirm} onChange={(e) => setF({ ...f, confirm: e.target.value })} />}</Field>
-          <Button type="submit" variant="primary" loading={save.isPending} disabled={!f.current_password || f.new_password.length < 10 || mismatch || !f.confirm}>Change password</Button>
-        </form>
-      </Card>
-      <Card>
-        <CardHeader title="Sessions" />
-        <div className="px-4 pb-5 pt-3 text-sm text-muted sm:px-5">
-          <p>Sessions are stored in a secure httpOnly cookie and expire automatically. Signing out everywhere invalidates every existing session token.</p>
-          <Button className="mt-4" variant="danger-outline" loading={logoutAll.isPending} onClick={() => logoutAll.mutate()}>Sign out of all sessions</Button>
-        </div>
-      </Card>
-    </div>
-  );
-}
-
 export default function Settings() {
   const { isAdmin } = useAuth();
   const [params, setParams] = useSearchParams();
@@ -125,18 +97,18 @@ export default function Settings() {
   const q = useApi("settings", "/api/settings");
   const [key, setKey] = useState(0);
   useEffect(() => { setKey((k) => k + 1); }, [q.dataUpdatedAt]);
+  if (tab === "account") return <Navigate to="/profile?tab=security" replace />; // account moved to My Profile
   return (
     <>
       <PageHeader title="Settings" description={q.data ? `Vorzex v${q.data.version}` : undefined} />
       <Tabs value={tab} onChange={(t) => setParams({ tab: t })} tabs={[{ value: "monitoring", label: "Monitoring" }, { value: "thresholds", label: "Thresholds" },
-        { value: "notifications", label: "Notifications" }, { value: "health", label: "System health" }, { value: "account", label: "Account" }]} />
+        { value: "notifications", label: "Notifications" }, { value: "health", label: "System health" }]} />
       {q.isLoading ? <Card><LoadingBlock /></Card> : q.data && (
         <div key={key}>
           {tab === "monitoring" && <Monitoring s={q.data} isAdmin={isAdmin} />}
           {tab === "thresholds" && <Thresholds s={q.data} isAdmin={isAdmin} />}
           {tab === "notifications" && <Notifications s={q.data} isAdmin={isAdmin} />}
           {tab === "health" && <Health />}
-          {tab === "account" && <Account />}
         </div>
       )}
     </>

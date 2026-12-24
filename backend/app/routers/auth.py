@@ -9,8 +9,8 @@ from ..core.config import get_settings
 from ..core.db import get_db
 from ..core.deps import client_ip, current_user
 from ..core.security import COOKIE_NAME, create_token, hash_password, verify_password
-from ..models import User, utcnow
-from ..schemas import ChangePasswordIn, LoginIn
+from ..models import AuditLog, User, utcnow
+from ..schemas import ChangePasswordIn, LoginIn, ProfileIn
 from ..services import audit
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -18,9 +18,14 @@ _attempts: dict[str, list[float]] = defaultdict(list)
 MAX_ATTEMPTS, WINDOW = 8, 300
 
 
+PROFILE_FIELDS = ("full_name", "email", "phone", "job_title", "organization", "location", "bio")
+
+
 def user_out(u: User) -> dict:
-    return {"id": u.id, "username": u.username, "full_name": u.full_name, "role": u.role,
+    return {"id": u.id, "username": u.username, "role": u.role, "is_active": u.is_active,
+            **{f: getattr(u, f) or "" for f in PROFILE_FIELDS},
             "must_change_password": u.must_change_password,
+            "created_at": u.created_at.isoformat() if u.created_at else None,
             "last_login": u.last_login.isoformat() if u.last_login else None}
 
 
@@ -64,6 +69,23 @@ def logout_all(response: Response, request: Request, db: Session = Depends(get_d
 @router.get("/me")
 def me(user: User = Depends(current_user)):
     return user_out(user)
+
+
+@router.patch("/profile")
+def update_profile(body: ProfileIn, request: Request, db: Session = Depends(get_db), user: User = Depends(current_user)):
+    changes = {k: v.strip() for k, v in body.model_dump(exclude_unset=True).items() if v is not None}
+    for k, v in changes.items():
+        setattr(user, k, v)
+    if changes:
+        audit.record(db, "profile_updated", user.username, {"fields": sorted(changes)}, user=user, ip=client_ip(request))
+    return user_out(user)
+
+
+@router.get("/activity")
+def my_activity(limit: int = 15, db: Session = Depends(get_db), user: User = Depends(current_user)):
+    rows = db.scalars(select(AuditLog).where(AuditLog.user_id == user.id)
+                      .order_by(AuditLog.ts.desc()).limit(max(1, min(limit, 50)))).all()
+    return [{"id": r.id, "ts": r.ts.isoformat(), "action": r.action, "target": r.target, "ip": r.ip} for r in rows]
 
 
 @router.post("/change-password")

@@ -24,7 +24,7 @@ def test_login_rejects_bad_password():
 
 def test_me(client):
     me = client.get("/api/auth/me").json()
-    assert me["username"] == "admin" and me["role"] == "admin"
+    assert me["username"] == "admin" and me["role"] == "owner"
 
 
 def test_server_crud_and_targets(client, tmpdir_path):
@@ -121,3 +121,40 @@ def test_system_health_distinguishes_monitoring(client):
     comps = {c["name"]: c for c in client.get("/api/system/health").json()["components"]}
     assert comps["Database"]["status"] == "up"
     assert "Prometheus" in comps and "ML API (laptop)" in comps
+
+
+def test_owner_role_and_admin_management(client):
+    from fastapi.testclient import TestClient
+    from app.main import app
+
+    assert client.get("/api/auth/me").json()["role"] == "owner"
+    # owner adds an administrator and a viewer (usernames may contain @)
+    r = client.post("/api/users", json={"username": "ops@example.host", "password": "Admin-Pass-123", "role": "admin"})
+    assert r.status_code == 201, r.text
+    admin_id = r.json()["id"]
+    viewer_id = client.post("/api/users", json={"username": "viewer1", "password": "Viewer-Pass-123", "role": "viewer"}).json()["id"]
+    owner_id = client.get("/api/auth/me").json()["id"]
+
+    with TestClient(app) as other:
+        assert other.post("/api/auth/login", json={"username": "ops@example.host", "password": "Admin-Pass-123"}).status_code == 200
+        # an admin can manage viewers ...
+        assert other.patch(f"/api/users/{viewer_id}", json={"full_name": "View Er"}).status_code == 200
+        # ... but not administrators or the owner
+        assert other.post("/api/users", json={"username": "x-admin", "password": "Admin-Pass-123", "role": "admin"}).status_code == 403
+        assert other.patch(f"/api/users/{viewer_id}", json={"role": "admin"}).status_code == 403
+        assert other.patch(f"/api/users/{owner_id}", json={"is_active": False}).status_code == 403
+        assert other.delete(f"/api/users/{owner_id}").status_code in (400, 403)
+
+    # owner cannot demote or delete themself; owner can remove an admin
+    assert client.patch(f"/api/users/{owner_id}", json={"role": "viewer"}).status_code == 400
+    assert client.delete(f"/api/users/{admin_id}").status_code == 200
+    client.delete(f"/api/users/{viewer_id}")
+
+
+def test_profile_update_and_activity(client):
+    r = client.patch("/api/auth/profile", json={"full_name": "Ham Owner", "email": "ham@example.com", "job_title": "SRE"})
+    assert r.status_code == 200 and r.json()["email"] == "ham@example.com"
+    assert client.patch("/api/auth/profile", json={"email": "not-an-email"}).status_code == 422
+    assert client.get("/api/auth/me").json()["job_title"] == "SRE"
+    acts = client.get("/api/auth/activity").json()
+    assert any(a["action"] == "profile_updated" for a in acts)

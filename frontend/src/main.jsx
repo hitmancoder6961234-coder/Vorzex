@@ -8,6 +8,9 @@ import "@fontsource-variable/jetbrains-mono";
 import "./index.css";
 import App from "./App";
 import { AuthProvider } from "./lib/auth";
+import { registerServiceWorker } from "./lib/pwa";
+
+registerServiceWorker();
 
 const qc = new QueryClient({
   defaultOptions: {
@@ -21,7 +24,7 @@ createRoot(document.getElementById("root")).render(
       <BrowserRouter>
         <AuthProvider>
           <App />
-          <Toaster position="top-right" richColors closeButton theme="system" toastOptions={{ className: "text-sm" }} />
+          <Toaster position={window.matchMedia("(max-width: 639px)").matches ? "top-center" : "top-right"} richColors closeButton theme="system" toastOptions={{ className: "text-sm" }} />
         </AuthProvider>
       </BrowserRouter>
     </QueryClientProvider>

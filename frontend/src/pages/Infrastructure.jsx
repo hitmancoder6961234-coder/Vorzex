@@ -66,7 +66,7 @@ export default function Infrastructure() {
                 {services.length > 0 && (
                   <div className="mt-3 flex flex-wrap gap-1.5">
                     {services.map((x) => (
-                      <span key={x.id} className="inline-flex items-center gap-1.5 rounded-md border border-line px-2 py-0.5 text-[11px] text-muted">
+                      <span key={x.id} className="inline-flex items-center gap-1.5 rounded-md border border-line px-2 py-0.5 text-2xs text-muted">
                         <StatusDot status={x.status} />{x.name}
                       </span>
                     ))}

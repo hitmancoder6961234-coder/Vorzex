@@ -22,8 +22,18 @@ def list_users(db: Session = Depends(get_db), _: User = Depends(current_user)):
     return [_out(u) for u in db.scalars(select(User).order_by(User.id)).all()]
 
 
+def _guard(actor: User, target: User | None, new_role: str | None = None) -> None:
+    """Owner > admin > viewer. Only the owner manages administrators; nobody else touches the owner."""
+    if target is not None and target.role == "owner" and target.id != actor.id:
+        raise HTTPException(403, "The owner account can only be changed by the owner")
+    touches_admin = (target is not None and target.role == "admin") or new_role == "admin"
+    if touches_admin and actor.role != "owner":
+        raise HTTPException(403, "Only the owner can add, change or remove administrators")
+
+
 @router.post("", status_code=201)
 def create_user(body: UserIn, request: Request, db: Session = Depends(get_db), admin: User = Depends(require_admin)):
+    _guard(admin, None, body.role)
     if db.scalar(select(User).where(User.username == body.username)):
         raise HTTPException(409, "Username already exists")
     u = User(username=body.username, full_name=body.full_name, role=body.role,
@@ -41,12 +51,9 @@ def update_user(user_id: int, body: UserPatch, request: Request, db: Session = D
     if not u:
         raise HTTPException(404, "User not found")
     changes = body.model_dump(exclude_unset=True, exclude={"password"})
-    if u.id == admin.id and (changes.get("is_active") is False or changes.get("role") == "viewer"):
-        raise HTTPException(400, "You cannot deactivate or demote your own account")
-    if (changes.get("is_active") is False or changes.get("role") == "viewer") and u.role == "admin":
-        admins = db.scalars(select(User).where(User.role == "admin", User.is_active.is_(True))).all()
-        if len(admins) <= 1:
-            raise HTTPException(400, "At least one active administrator is required")
+    _guard(admin, u, changes.get("role"))
+    if u.id == admin.id and ("role" in changes or changes.get("is_active") is False):
+        raise HTTPException(400, "You cannot change the role of, or deactivate, your own account")
     for k, v in changes.items():
         setattr(u, k, v)
     if body.password:
@@ -67,8 +74,9 @@ def delete_user(user_id: int, request: Request, db: Session = Depends(get_db), a
         raise HTTPException(404, "User not found")
     if u.id == admin.id:
         raise HTTPException(400, "You cannot delete your own account")
-    if u.role == "admin" and len(db.scalars(select(User).where(User.role == "admin")).all()) <= 1:
-        raise HTTPException(400, "At least one administrator is required")
+    if u.role == "owner":
+        raise HTTPException(400, "The owner account cannot be deleted")
+    _guard(admin, u)
     db.delete(u)
     audit.record(db, "user_deleted", u.username, user=admin, ip=client_ip(request))
     return {"ok": True}

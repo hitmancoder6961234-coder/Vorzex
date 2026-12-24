@@ -31,9 +31,18 @@ def current_user(request: Request, db: Session = Depends(get_db)) -> User:
     return user
 
 
+ADMIN_ROLES = ("owner", "admin")
+
+
 def require_admin(user: User = Depends(current_user)) -> User:
-    if user.role != "admin":
+    if user.role not in ADMIN_ROLES:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Administrator role required")
+    return user
+
+
+def require_owner(user: User = Depends(current_user)) -> User:
+    if user.role != "owner":
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the owner can do this")
     return user
 
 

@@ -29,6 +29,11 @@
   --color-info-soft: var(--info-soft);
   --color-demo: var(--demo);
   --color-demo-soft: var(--demo-soft);
+  /* small type tokens (instead of arbitrary px) so phones can scale them up */
+  --text-2xs: 0.6875rem;
+  --text-2xs--line-height: 1rem;
+  --text-nav: 0.8125rem;
+  --text-nav--line-height: 1.25rem;
 }
 
 :root {
@@ -146,3 +151,19 @@ body {
   background: var(--surface);
 }
 .react-flow__controls-button svg { fill: var(--muted); }
+
+/* ---------- phones: readable without zooming ----------
+   Every small text step grows by ~2px below the sm breakpoint, form fields use 16px so iOS never
+   auto-zooms on focus, and chart labels follow. Desktop sizes are unchanged. */
+@media (max-width: 639px) {
+  :root {
+    --text-2xs: 0.75rem;     /* 12px */
+    --text-xs: 0.8125rem;    /* 13px */
+    --text-sm: 0.9375rem;    /* 15px */
+    --text-nav: 0.9375rem;   /* 15px */
+  }
+  input, select, textarea { font-size: 16px !important; }
+  .recharts-cartesian-axis-tick-value, .recharts-label, .recharts-legend-item-text { font-size: 12px; }
+  .recharts-default-tooltip { font-size: 13px !important; }
+}
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; }

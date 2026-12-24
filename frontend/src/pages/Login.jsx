@@ -13,7 +13,9 @@ export default function Login() {
   const [busy, setBusy] = useState(false);
   const nav = useNavigate();
   const loc = useLocation();
-  if (user) return <Navigate to={loc.state?.from || "/"} replace />;
+  // After signing in, land on the profile page unless the user was sent here from a specific page.
+  const target = loc.state?.from && loc.state.from !== "/" ? loc.state.from : "/profile";
+  if (user) return <Navigate to={target} replace />;
 
   const submit = async (e) => {
     e.preventDefault();
@@ -21,7 +23,7 @@ export default function Login() {
     setBusy(true);
     try {
       await login(username.trim(), password);
-      nav(loc.state?.from || "/", { replace: true });
+      nav(target, { replace: true });
     } catch (err) {
       setError(err.message);
     } finally {
@@ -42,7 +44,7 @@ export default function Login() {
         <div className="pointer-events-none absolute inset-0 opacity-[0.5]"
           style={{ backgroundImage: "linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px)", backgroundSize: "44px 44px", maskImage: "radial-gradient(ellipse at 30% 40%, black 20%, transparent 70%)" }} />
         <div className="relative flex items-center gap-3">
-          <svg viewBox="0 0 64 64" className="size-10" aria-hidden><rect width="64" height="64" rx="14" fill="var(--accent-soft)" /><path d="M14 18h9l9 22 9-22h9L37 48h-10z" fill="var(--accent)" /><circle cx="50" cy="16" r="5" fill="var(--series-3)" /></svg>
+          <img src="/icons/emblem-96.webp" width="44" height="44" alt="" className="size-11 rounded-xl shadow-md" />
           <span className="text-lg font-semibold tracking-tight">Vorzex</span>
         </div>
         <div className="relative max-w-lg">
@@ -65,9 +67,9 @@ export default function Login() {
 
       <div className="flex items-center justify-center px-5 py-12">
         <form onSubmit={submit} className="w-full max-w-sm" noValidate>
-          <div className="mb-8 flex items-center gap-3 lg:hidden">
-            <svg viewBox="0 0 64 64" className="size-10" aria-hidden><rect width="64" height="64" rx="14" fill="var(--accent-soft)" /><path d="M14 18h9l9 22 9-22h9L37 48h-10z" fill="var(--accent)" /><circle cx="50" cy="16" r="5" fill="var(--series-3)" /></svg>
-            <div><p className="text-lg font-semibold">Vorzex</p><p className="text-xs text-muted">Infrastructure Intelligence</p></div>
+          <div className="mb-8 flex flex-col items-center text-center lg:hidden">
+            <img src="/icons/logo-480.webp" width="128" height="128" alt="Vorzex" className="size-32 rounded-[28px] shadow-xl shadow-black/30" />
+            <p className="mt-4 text-sm font-medium text-accent">Monitor. Predict. Investigate. Prevent.</p>
           </div>
           <h2 className="text-2xl font-semibold tracking-tight">Sign in</h2>
           <p className="mt-1 text-sm text-muted">Use your administrator account to continue.</p>

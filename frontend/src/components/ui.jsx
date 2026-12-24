@@ -2,8 +2,8 @@ import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import clsx from "clsx";
 import {
-  AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight, CircleAlert, CircleDashed, CircleHelp, Inbox, Info,
-  Loader2, RefreshCw, Search, ShieldAlert, WifiOff, X, XCircle,
+  AlertTriangle, CheckCircle2, Crown, Eye, ChevronLeft, ChevronRight, CircleAlert, CircleDashed, CircleHelp, Inbox, Info,
+  Loader2, RefreshCw, Search, ShieldAlert, ShieldCheck, WifiOff, X, XCircle,
 } from "lucide-react";
 
 export const cx = clsx;
@@ -57,7 +57,7 @@ export function Button({ variant = "secondary", size = "md", loading, icon: Icon
       disabled={disabled || loading}
       className={cx(
         "inline-flex select-none items-center justify-center gap-2 whitespace-nowrap rounded-lg font-medium transition disabled:cursor-not-allowed disabled:opacity-50",
-        size === "sm" ? "h-8 px-2.5 text-xs" : size === "icon" ? "size-9" : "h-9 px-3.5 text-sm",
+        size === "sm" ? "h-9 px-3 text-xs sm:h-8 sm:px-2.5" : size === "icon" ? "size-10 sm:size-9" : "h-11 px-4 text-sm sm:h-9 sm:px-3.5",
         BTN[variant], className,
       )}
       {...rest}
@@ -71,13 +71,13 @@ export function Button({ variant = "secondary", size = "md", loading, icon: Icon
 export function IconButton({ label, icon: Icon, className, ...rest }) {
   return (
     <button type="button" aria-label={label} title={label}
-      className={cx("inline-flex size-9 items-center justify-center rounded-lg text-muted transition hover:bg-surface-3 hover:text-fg", className)} {...rest}>
+      className={cx("inline-flex size-10 sm:size-9 items-center justify-center rounded-lg text-muted transition hover:bg-surface-3 hover:text-fg", className)} {...rest}>
       <Icon className="size-[18px]" aria-hidden />
     </button>
   );
 }
 
-const inputCls = "h-9 w-full rounded-lg border border-line-strong bg-surface px-3 text-sm text-fg placeholder:text-faint transition focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25 disabled:opacity-60";
+const inputCls = "h-11 sm:h-9 w-full rounded-lg border border-line-strong bg-surface px-3 text-sm text-fg placeholder:text-faint transition focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25 disabled:opacity-60";
 
 export function Field({ label, hint, error, children, className, required }) {
   const id = useId();
@@ -152,7 +152,7 @@ export function Tabs({ value, onChange, tabs }) {
           className={cx("relative whitespace-nowrap px-3 py-2.5 text-sm font-medium transition",
             value === t.value ? "text-fg" : "text-muted hover:text-fg")}>
           {t.label}
-          {t.count != null && <span className="ml-1.5 rounded-full bg-surface-3 px-1.5 py-0.5 text-[11px] tabular text-muted">{t.count}</span>}
+          {t.count != null && <span className="ml-1.5 rounded-full bg-surface-3 px-1.5 py-0.5 text-2xs tabular text-muted">{t.count}</span>}
           {value === t.value && <span className="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-accent" />}
         </button>
       ))}
@@ -172,7 +172,7 @@ const TONE = {
 
 export function Badge({ tone = "neutral", icon: Icon, children, className, title }) {
   return (
-    <span title={title} className={cx("inline-flex items-center gap-1 whitespace-nowrap rounded-md px-1.5 py-0.5 text-[11px] font-medium ring-1 ring-inset", TONE[tone], className)}>
+    <span title={title} className={cx("inline-flex items-center gap-1 whitespace-nowrap rounded-md px-1.5 py-0.5 text-2xs font-medium ring-1 ring-inset", TONE[tone], className)}>
       {Icon && <Icon className="size-3" aria-hidden />}
       {children}
     </span>
@@ -194,6 +194,12 @@ const STATUS = {
   disconnected: ["neutral", WifiOff, "Disconnected"], not_used: ["neutral", CircleDashed, "Not in use"], active: ["info", CircleAlert, "Active"],
   probable: ["warn", CircleAlert, "Probable"], suspected: ["neutral", CircleHelp, "Suspected"],
 };
+
+const ROLE = { owner: ["demo", Crown, "Owner"], admin: ["info", ShieldCheck, "Administrator"], viewer: ["neutral", Eye, "Viewer"] };
+export function RoleBadge({ role, className }) {
+  const [tone, Icon, text] = ROLE[role] || ["neutral", Eye, role || "—"];
+  return <Badge tone={tone} icon={Icon} className={className}>{text}</Badge>;
+}
 
 export function StatusBadge({ status, label, className }) {
   const [tone, Icon, text] = STATUS[status] || ["neutral", CircleHelp, status || "—"];
@@ -265,13 +271,13 @@ export function Callout({ tone = "info", title, children, icon: Icon = Info, cla
     demo: "border-demo/40 bg-demo-soft", neutral: "border-line bg-surface-2" }[tone];
   const ic = { info: "text-accent", warn: "text-warn-fg", crit: "text-crit-fg", demo: "text-demo", neutral: "text-muted" }[tone];
   return (
-    <div className={cx("flex gap-3 rounded-xl border px-4 py-3 text-sm", t, className)}>
+    <div className={cx("flex flex-wrap gap-3 rounded-xl border px-4 py-3 text-sm sm:flex-nowrap", t, className)}>
       <Icon className={cx("mt-0.5 size-4 shrink-0", ic)} aria-hidden />
       <div className="min-w-0 flex-1">
         {title && <p className="font-medium text-fg">{title}</p>}
         {children && <div className="mt-0.5 text-muted">{children}</div>}
       </div>
-      {action && <div className="shrink-0">{action}</div>}
+      {action && <div className="basis-full pl-7 sm:basis-auto sm:shrink-0 sm:pl-0">{action}</div>}
     </div>
   );
 }

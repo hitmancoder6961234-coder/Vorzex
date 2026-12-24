@@ -21,14 +21,14 @@ function ServiceNode({ data }) {
       <Handle type="target" position={Position.Left} className="!size-2 !border-0 !bg-line-strong" />
       <div className="flex items-center gap-2">
         <Icon className="size-4 shrink-0 text-muted" aria-hidden />
-        <span className="truncate text-[13px] font-semibold text-fg">{data.name}</span>
+        <span className="truncate text-nav font-semibold text-fg">{data.name}</span>
       </div>
-      <div className="mt-1.5 flex items-center gap-1.5 text-[11px] text-muted">
+      <div className="mt-1.5 flex items-center gap-1.5 text-2xs text-muted">
         <StatusDot status={data.status} pulse />
         <span className="capitalize">{data.status}</span>
         <span className="truncate">· {data.server_name || "unattached"}</span>
       </div>
-      {data.root && <p className="mt-1 text-[10.5px] font-semibold text-crit-fg">Probable origin</p>}
+      {data.root && <p className="mt-1 text-2xs font-semibold text-crit-fg">Probable origin</p>}
       <Handle type="source" position={Position.Right} className="!size-2 !border-0 !bg-line-strong" />
     </div>
   );

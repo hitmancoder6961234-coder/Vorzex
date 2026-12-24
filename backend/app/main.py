@@ -36,10 +36,10 @@ def bootstrap() -> None:
     db = SessionLocal()
     try:
         if not db.scalar(select(User).limit(1)):
-            db.add(User(username=s.admin_username, full_name="Administrator", role="admin",
+            db.add(User(username=s.admin_username, full_name="Owner", role="owner",
                         password_hash=hash_password(s.admin_password),
                         must_change_password=s.admin_password in ("change-me-now", "admin")))
-            log.info("created initial administrator '%s'", s.admin_username)
+            log.info("created owner account '%s'", s.admin_username)
         if s.self_server_target and not db.scalar(select(Server).where(Server.exporter_target == s.self_server_target)):
             srv = Server(name=s.self_server_name or "docker-host", hostname=s.self_server_name or "docker-host",
                          kind="docker", exporter_target=s.self_server_target,

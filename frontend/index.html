@@ -4,14 +4,28 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#0b0e14" />
+    <meta name="color-scheme" content="dark light" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Vorzex" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="application-name" content="Vorzex" />
+    <meta name="format-detection" content="telephone=no" />
     <meta name="description" content="Vorzex - Predictive Cloud Infrastructure Intelligence and Automated Root Cause Analysis" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png" />
+    <link rel="icon" type="image/png" sizes="48x48" href="/icons/favicon-48.png" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="preload" as="image" href="/icons/emblem-96.webp" type="image/webp" />
     <title>Vorzex · Infrastructure Intelligence</title>
     <script>
       (function () {
         try {
           var t = localStorage.getItem("vorzex-theme");
-          if (t === "light") document.documentElement.classList.remove("dark");
+          if (t === "light") {
+            document.documentElement.classList.remove("dark");
+            document.querySelector('meta[name="theme-color"]').setAttribute("content", "#f5f6f8");
+          }
         } catch (e) {}
       })();
     </script>

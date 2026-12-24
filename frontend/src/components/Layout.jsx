@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
-  Activity, BarChart3, Bell, BellRing, Boxes, BrainCircuit, ChevronsLeft, ChevronsRight, ClipboardList, Cpu, Database,
+  Activity, BarChart3, Download, Bell, BellRing, Boxes, BrainCircuit, ChevronsLeft, ChevronsRight, ClipboardList, Cpu, Database,
   FileBarChart, FlaskConical, GaugeCircle, GitBranch, History, KeyRound, LayoutDashboard, Lightbulb, LogOut, Menu, Moon,
   Plug, ScanSearch, Search as SearchIcon, Server, Settings, ShieldAlert, Siren, Sun, TestTubeDiagonal,
-  TrendingUp, Users, Waypoints, X,
+  ShieldCheck, TrendingUp, UserRound, Users, Waypoints, X,
 } from "lucide-react";
 import { useAuth } from "../lib/auth";
 import { useApi } from "../lib/hooks";
 import { useTheme } from "../lib/theme";
+import { useInstallPrompt } from "../lib/pwa";
 import { cx, IconButton, StatusDot } from "./ui";
 
 export const NAV = [
@@ -41,6 +42,8 @@ export const NAV = [
     { to: "/reports", label: "Performance Reports", icon: FileBarChart },
   ] },
   { group: "System", items: [
+    { to: "/profile", label: "My Profile", icon: UserRound },
+    { to: "/admins", label: "Administrators", icon: ShieldCheck, ownerOnly: true },
     { to: "/users", label: "User Management", icon: Users },
     { to: "/audit", label: "Audit Logs", icon: ClipboardList },
     { to: "/data", label: "Data Management", icon: Database },
@@ -52,41 +55,40 @@ const ALL = NAV.flatMap((g) => g.items);
 function Logo({ collapsed }) {
   return (
     <Link to="/" className="flex items-center gap-2.5 px-1" aria-label="Vorzex home">
-      <svg viewBox="0 0 64 64" className="size-8 shrink-0" aria-hidden>
-        <rect width="64" height="64" rx="14" fill="var(--accent-soft)" />
-        <path d="M14 18h9l9 22 9-22h9L37 48h-10z" fill="var(--accent)" />
-        <circle cx="50" cy="16" r="5" fill="var(--series-3)" />
-      </svg>
+      <img src="/icons/emblem-96.webp" width="32" height="32" alt="" className="size-8 shrink-0 rounded-lg" />
       {!collapsed && (
         <span className="min-w-0 leading-tight">
           <span className="block text-[15px] font-semibold tracking-tight text-fg">Vorzex</span>
-          <span className="block truncate text-[11px] text-faint">Infrastructure Intelligence</span>
+          <span className="block truncate text-2xs text-faint">Infrastructure Intelligence</span>
         </span>
       )}
     </Link>
   );
 }
 
+const visible = (it, user) => !it.ownerOnly || user?.role === "owner";
+
 function NavList({ collapsed, onNavigate, counts }) {
+  const { user } = useAuth();
   return (
     <nav className="scroll-thin flex-1 space-y-5 overflow-y-auto px-3 pb-6 pt-2" aria-label="Main">
       {NAV.map((g) => (
         <div key={g.group}>
           {collapsed ? <div className="mx-2 mb-2 h-px bg-line" /> : (
-            <p className="mb-1.5 px-2.5 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-faint">{g.group}</p>
+            <p className="mb-1.5 px-2.5 text-2xs font-semibold uppercase tracking-[0.08em] text-faint">{g.group}</p>
           )}
           <ul className="space-y-0.5">
-            {g.items.map((it) => (
+            {g.items.filter((it) => visible(it, user)).map((it) => (
               <li key={it.to}>
                 <NavLink to={it.to} end={it.end} onClick={onNavigate} title={collapsed ? it.label : undefined}
                   className={({ isActive }) => cx(
-                    "group flex items-center gap-2.5 rounded-lg px-2.5 py-[7px] text-[13px] font-medium transition",
+                    "group flex items-center gap-2.5 rounded-lg px-2.5 py-[7px] text-nav font-medium transition",
                     collapsed && "justify-center px-0",
                     isActive ? "bg-accent-soft text-accent" : "text-muted hover:bg-surface-3 hover:text-fg")}>
                   <it.icon className="size-[17px] shrink-0" aria-hidden />
                   {!collapsed && <span className="truncate">{it.label}</span>}
                   {!collapsed && counts[it.to] > 0 && (
-                    <span className="ml-auto rounded-full bg-crit px-1.5 text-[10.5px] font-semibold tabular text-white">{counts[it.to]}</span>
+                    <span className="ml-auto rounded-full bg-crit px-1.5 text-2xs font-semibold tabular text-white">{counts[it.to]}</span>
                   )}
                 </NavLink>
               </li>
@@ -100,6 +102,7 @@ function NavList({ collapsed, onNavigate, counts }) {
 
 function UserMenu() {
   const { user, logout } = useAuth();
+  const pwa = useInstallPrompt();
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
   const nav = useNavigate();
@@ -108,21 +111,32 @@ function UserMenu() {
     document.addEventListener("mousedown", h);
     return () => document.removeEventListener("mousedown", h);
   }, []);
-  const initials = (user?.full_name || user?.username || "?").split(" ").map((p) => p[0]).join("").slice(0, 2).toUpperCase();
+  const initials = (user?.full_name || user?.username || "?").split(/[\s@._-]+/).filter((p) => /^[a-z]/i.test(p)).map((p) => p[0]).join("").slice(0, 2).toUpperCase() || "?";
   return (
     <div className="relative" ref={ref}>
       <button type="button" onClick={() => setOpen(!open)} aria-haspopup="menu" aria-expanded={open}
         className="flex items-center gap-2 rounded-lg p-1 pr-2 transition hover:bg-surface-3">
-        <span className="flex size-7 items-center justify-center rounded-full bg-accent text-[11px] font-semibold text-white">{initials}</span>
+        <span className="flex size-7 items-center justify-center rounded-full bg-accent text-2xs font-semibold text-white">{initials}</span>
         <span className="hidden text-left leading-tight md:block">
           <span className="block text-xs font-medium text-fg">{user?.username}</span>
-          <span className="block text-[11px] capitalize text-faint">{user?.role}</span>
+          <span className="block text-2xs capitalize text-faint">{user?.role}</span>
         </span>
       </button>
       {open && (
-        <div role="menu" className="card absolute right-0 top-11 z-40 w-52 p-1.5 shadow-xl">
-          <button role="menuitem" type="button" onClick={() => { setOpen(false); nav("/settings?tab=account"); }}
+        <div role="menu" className="card absolute right-0 top-11 z-40 w-60 p-1.5 shadow-xl">
+          <div className="border-b border-line px-2.5 pb-2 pt-1.5">
+            <p className="truncate text-sm font-medium text-fg">{user?.full_name || user?.username}</p>
+            <p className="truncate text-xs text-faint">{user?.username}</p>
+          </div>
+          <button role="menuitem" type="button" onClick={() => { setOpen(false); nav("/profile"); }}
+            className="mt-1 flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-sm text-fg hover:bg-surface-3"><UserRound className="size-4 text-muted" />My profile</button>
+          <button role="menuitem" type="button" onClick={() => { setOpen(false); nav("/profile?tab=security"); }}
             className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-sm text-fg hover:bg-surface-3"><KeyRound className="size-4 text-muted" />Change password</button>
+          {pwa.canInstall && (
+            <button role="menuitem" type="button" onClick={() => { setOpen(false); pwa.install(); }}
+              className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-sm text-fg hover:bg-surface-3"><Download className="size-4 text-muted" />Install app</button>
+          )}
+          {pwa.iosHint && <p className="px-2.5 py-2 text-xs text-muted">To install: tap Share, then “Add to Home Screen”.</p>}
           <button role="menuitem" type="button" onClick={logout}
             className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-sm text-crit-fg hover:bg-crit-soft"><LogOut className="size-4" />Sign out</button>
         </div>
@@ -135,12 +149,13 @@ function QuickFind() {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
   const nav = useNavigate();
+  const { user } = useAuth();
   useEffect(() => {
     const h = (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setOpen(true); } };
     window.addEventListener("keydown", h);
     return () => window.removeEventListener("keydown", h);
   }, []);
-  const results = ALL.filter((i) => i.label.toLowerCase().includes(q.toLowerCase()));
+  const results = ALL.filter((i) => visible(i, user) && i.label.toLowerCase().includes(q.toLowerCase()));
   return (
     <>
       <button type="button" onClick={() => setOpen(true)}
@@ -258,7 +273,7 @@ export default function Layout() {
         {user?.must_change_password && (
           <div className="border-b border-warn/40 bg-warn-soft px-4 py-2 text-center text-xs text-warn-fg sm:px-6">
             <ShieldAlert className="mr-1.5 inline size-3.5" aria-hidden />
-            You are using an initial password. <Link to="/settings?tab=account" className="font-semibold underline">Change it now</Link>.
+            You are using an initial password. <Link to="/profile?tab=security" className="font-semibold underline">Change it now</Link>.
           </div>
         )}
 
@@ -276,13 +291,13 @@ export default function Layout() {
           { to: "/servers", label: "Servers", icon: Cpu },
         ].map((it) => (
           <NavLink key={it.to} to={it.to} end={it.end}
-            className={({ isActive }) => cx("relative flex flex-col items-center gap-0.5 py-2 text-[10.5px] font-medium", isActive ? "text-accent" : "text-muted")}>
+            className={({ isActive }) => cx("relative flex flex-col items-center gap-0.5 py-2 text-2xs font-medium", isActive ? "text-accent" : "text-muted")}>
             <it.icon className="size-5" aria-hidden />
             {it.label}
             {it.count > 0 && <span className="absolute right-[22%] top-1 min-w-4 rounded-full bg-crit px-1 text-center text-[9.5px] font-semibold leading-4 text-white">{it.count}</span>}
           </NavLink>
         ))}
-        <button type="button" onClick={() => setDrawer(true)} className="flex flex-col items-center gap-0.5 py-2 text-[10.5px] font-medium text-muted">
+        <button type="button" onClick={() => setDrawer(true)} className="flex flex-col items-center gap-0.5 py-2 text-2xs font-medium text-muted">
           <GaugeCircle className="size-5" aria-hidden />More
         </button>
       </nav>

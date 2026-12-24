@@ -28,6 +28,8 @@ const pages = {
   Analytics: P(() => import("./pages/Analytics")),
   Reports: P(() => import("./pages/Reports")),
   Users: P(() => import("./pages/Users")),
+  Admins: P(() => import("./pages/Admins")),
+  Profile: P(() => import("./pages/Profile")),
   Audit: P(() => import("./pages/Audit")),
   DataManagement: P(() => import("./pages/DataManagement")),
   Settings: P(() => import("./pages/Settings")),
@@ -54,7 +56,7 @@ export default function App() {
     ["/incidents/:id", "IncidentDetail"], ["/alerts", "Incidents"], ["/timeline", "Timeline"], ["/servers", "Servers"],
     ["/servers/:id", "ServerDetail"], ["/notifications", "Notifications"], ["/ml/api", "MlApi"], ["/ml/models", "MlModels"],
     ["/ml/testing", "MlTesting"], ["/ml/evaluation", "MlEvaluation"], ["/analytics", "Analytics"], ["/reports", "Reports"],
-    ["/users", "Users"], ["/audit", "Audit"], ["/data", "DataManagement"], ["/settings", "Settings"], ["*", "NotFound"],
+    ["/users", "Users"], ["/admins", "Admins"], ["/profile", "Profile"], ["/audit", "Audit"], ["/data", "DataManagement"], ["/settings", "Settings"], ["*", "NotFound"],
   ];
   return (
     <Routes>
