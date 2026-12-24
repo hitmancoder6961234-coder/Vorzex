@@ -1,0 +1,192 @@
+# Vorzex - single compose file for the main cloud server (Environment A).
+# All configuration is embedded below. Persistent data lives in ./data/* folders next to this file.
+#
+#   docker compose pull && docker compose up -d
+#
+# BEFORE THE FIRST START change every value marked CHANGE_ME (secret key, DB password, admin password,
+# ingest token). The repository copy only contains placeholders.
+#
+# The ML service (Environment B) runs on the separate laptop, NOT on this server:
+#   docker compose --profile ml up -d vorzex-ml      (on the laptop only)
+
+name: vorzex
+
+x-db-password: &db_password "CHANGE_ME_db_password_long_random"
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "3" }
+
+services:
+  # one-shot: give the bind-mounted folders the right owners (Prometheus = 65534, Vorzex = 10001)
+  vorzex-init:
+    image: busybox:1.37
+    container_name: vorzex-init
+    user: "0:0"
+    command: >
+      sh -c "mkdir -p /data/prometheus /data/prom-targets /data/alert-reports &&
+             chown -R 65534:65534 /data/prometheus &&
+             chown -R 10001:10001 /data/prom-targets /data/alert-reports && echo ok"
+    volumes:
+      - ./data:/data
+    restart: "no"
+    logging: *logging
+
+  vorzex-db:
+    image: postgres:16-alpine
+    container_name: vorzex-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: vorzex
+      POSTGRES_USER: vorzex
+      POSTGRES_PASSWORD: *db_password
+      TZ: UTC
+    volumes:
+      - ./data/postgres:/var/lib/postgresql/data
+    networks: [vorzex]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U vorzex -d vorzex"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    mem_limit: 256m
+    logging: *logging
+
+  vorzex-prometheus:
+    image: prom/prometheus:v3.5.0
+    container_name: vorzex-prometheus
+    restart: unless-stopped
+    depends_on:
+      vorzex-init: { condition: service_completed_successfully }
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=15d
+      - --storage.tsdb.retention.size=2GB
+      - --web.enable-lifecycle
+    configs:
+      - source: prometheus_config
+        target: /etc/prometheus/prometheus.yml
+    volumes:
+      - ./data/prometheus:/prometheus
+      - ./data/prom-targets:/prom-targets:ro
+    extra_hosts:
+      - host.docker.internal:host-gateway
+    networks: [vorzex]
+    mem_limit: 320m
+    logging: *logging
+
+  # Metrics of this Docker host. Host network so interface counters are the host's; it listens only on the
+  # docker0 bridge address (172.17.0.1), which is not reachable from the internet.
+  vorzex-node-exporter:
+    image: prom/node-exporter:v1.9.1
+    container_name: vorzex-node-exporter
+    restart: unless-stopped
+    network_mode: host
+    pid: host
+    command:
+      - --path.rootfs=/host
+      - --web.listen-address=172.17.0.1:9100
+      - --collector.filesystem.mount-points-exclude=^/(dev|proc|sys|run|var/lib/docker/.+|var/lib/containers/.+)($$|/)
+    volumes:
+      - /:/host:ro,rslave
+    mem_limit: 64m
+    logging: *logging
+
+  vorzex-backend:
+    image: ghcr.io/hitmancoder6961234-coder/vorzex-backend:latest
+    container_name: vorzex-backend
+    restart: unless-stopped
+    depends_on:
+      vorzex-db: { condition: service_healthy }
+      vorzex-init: { condition: service_completed_successfully }
+    environment:
+      ENVIRONMENT: production
+      TZ: UTC
+      LOG_LEVEL: INFO
+      SECRET_KEY: "CHANGE_ME_secret_key_at_least_48_random_characters"
+      COOKIE_SECURE: "true"
+      ACCESS_TOKEN_MINUTES: "720"
+      POSTGRES_HOST: vorzex-db
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: vorzex
+      POSTGRES_USER: vorzex
+      POSTGRES_PASSWORD: *db_password
+      ADMIN_USERNAME: admin
+      ADMIN_PASSWORD: "CHANGE_ME_admin_password"
+      PROMETHEUS_URL: http://vorzex-prometheus:9090
+      PROMETHEUS_TARGETS_FILE: /prom-targets/targets.json
+      SELF_SERVER_NAME: docker-host
+      SELF_SERVER_TARGET: host.docker.internal:9100
+      REPORTS_DIR: /data/alert-reports
+      LOG_INGEST_TOKEN: "CHANGE_ME_ingest_token"
+      # ML laptop: can also be set later in the UI (AI Model API). The key is stored encrypted.
+      ML_API_URL: ""
+      ML_API_KEY: ""
+      ML_TIMEOUT_SECONDS: "15"
+      # Optional e-mail notifications (your own SMTP server)
+      SMTP_HOST: ""
+      SMTP_PORT: "587"
+      SMTP_USER: ""
+      SMTP_PASSWORD: ""
+      SMTP_FROM: ""
+      SMTP_TO: ""
+    volumes:
+      - ./data/alert-reports:/data/alert-reports
+      - ./data/prom-targets:/prom-targets
+    networks: [vorzex]
+    mem_limit: 384m
+    logging: *logging
+
+  vorzex-web:
+    image: ghcr.io/hitmancoder6961234-coder/vorzex-frontend:latest
+    container_name: vorzex-web
+    restart: unless-stopped
+    depends_on: [vorzex-backend]
+    networks: [vorzex, proxy]
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.vorzex.rule=Host(`vorzex.opscloud.eu.cc`)
+      - traefik.http.routers.vorzex.entrypoints=websecure
+      - traefik.http.routers.vorzex.tls.certresolver=letsencrypt
+      - traefik.http.services.vorzex.loadbalancer.server.port=8080
+      - traefik.docker.network=proxy
+    mem_limit: 64m
+    logging: *logging
+
+  # ---- Environment B: runs on the ML laptop only (profile "ml") ----
+  vorzex-ml:
+    image: ghcr.io/hitmancoder6961234-coder/vorzex-ml:latest
+    container_name: vorzex-ml
+    profiles: [ml]
+    restart: unless-stopped
+    environment:
+      ML_API_KEY: "CHANGE_ME_ml_api_key"
+      MODELS_DIR: /models
+    volumes:
+      - ./ml-models:/models
+    ports:
+      - "127.0.0.1:8001:8001"
+    logging: *logging
+
+configs:
+  prometheus_config:
+    content: |
+      global:
+        scrape_interval: 30s
+        scrape_timeout: 10s
+        evaluation_interval: 30s
+      scrape_configs:
+        - job_name: prometheus
+          static_configs:
+            - targets: ["localhost:9090"]
+        # servers registered in Vorzex (Server Management) - written by the backend, reloaded automatically
+        - job_name: vorzex-servers
+          file_sd_configs:
+            - files: ["/prom-targets/*.json"]
+              refresh_interval: 30s
+
+networks:
+  vorzex:
+    name: vorzex
+  proxy:
+    external: true

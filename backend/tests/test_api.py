@@ -1,0 +1,123 @@
+import json
+import os
+
+from fastapi.testclient import TestClient
+
+from app.main import app
+
+
+def test_health_public():
+    with TestClient(app) as c:
+        assert c.get("/api/health").json()["status"] == "ok"
+
+
+def test_requires_auth():
+    with TestClient(app) as c:
+        assert c.get("/api/servers").status_code == 401
+
+
+def test_login_rejects_bad_password():
+    with TestClient(app) as c:
+        r = c.post("/api/auth/login", json={"username": "admin", "password": "wrong"})
+        assert r.status_code == 401
+
+
+def test_me(client):
+    me = client.get("/api/auth/me").json()
+    assert me["username"] == "admin" and me["role"] == "admin"
+
+
+def test_server_crud_and_targets(client, tmpdir_path):
+    r = client.post("/api/servers", json={"name": "web-01", "exporter_target": "10.0.0.5:9100"})
+    assert r.status_code == 201, r.text
+    sid = r.json()["id"]
+    assert r.json()["effective_interval_s"] == 300  # default 5 minutes
+    targets = json.load(open(os.path.join(tmpdir_path, "targets", "targets.json")))
+    assert targets[0]["targets"] == ["10.0.0.5:9100"]
+    # only predefined intervals
+    assert client.patch(f"/api/servers/{sid}", json={"monitoring_interval_s": 123}).status_code == 422
+    r = client.patch(f"/api/servers/{sid}", json={"monitoring_interval_s": 900})
+    assert r.json()["effective_interval_s"] == 900
+    assert client.post("/api/servers", json={"name": "web-01"}).status_code == 409
+    assert client.delete(f"/api/servers/{sid}").status_code == 200
+    actions = client.get("/api/audit").json()["actions"]
+    assert "server_registered" in actions and "monitoring_interval_changed" in actions
+
+
+def test_global_interval_validation(client):
+    assert client.put("/api/settings/monitoring", json={"monitoring_interval_s": 61}).status_code == 422
+    assert client.put("/api/settings/monitoring", json={"monitoring_interval_s": 600}).status_code == 200
+    assert client.get("/api/settings").json()["monitoring_interval_s"] == 600
+    client.put("/api/settings/monitoring", json={"monitoring_interval_s": 300})
+
+
+def test_dependency_cycle_rejected(client):
+    a = client.post("/api/services", json={"name": "svc-a", "kind": "backend"}).json()["id"]
+    b = client.post("/api/services", json={"name": "svc-b", "kind": "database"}).json()["id"]
+    assert client.post("/api/dependencies", json={"source_id": a, "target_id": b}).status_code == 201
+    assert client.post("/api/dependencies", json={"source_id": b, "target_id": a}).status_code == 422
+
+
+def test_ml_unavailable_no_fabrication(client):
+    r = client.post("/api/ml/test", json={"endpoint": "/health"})
+    assert r.status_code == 200
+    assert r.json()["ok"] is False and r.json()["response"] is None
+    client.put("/api/ml/config", json={"base_url": "http://127.0.0.1:9", "api_key": "k-123456789"})
+    cfg = client.post("/api/ml/connect").json()
+    assert cfg["status"] == "offline"
+    assert "api_key_enc" not in cfg and cfg["api_key_set"] is True
+    preds = client.get("/api/predictions", params={"method": "ml", "status": "all"}).json()
+    assert preds["total"] == 0
+    client.post("/api/ml/disconnect")
+
+
+def test_demo_pipeline_end_to_end(client, tmpdir_path):
+    r = client.post("/api/data/demo")
+    assert r.status_code == 200, r.text
+    assert r.json()["created"] is True
+    dash = client.get("/api/dashboard", params={"range": "24h"}).json()
+    assert dash["cards"]["total_servers"] >= 3 and dash["cards"]["demo_present"]
+    anomalies = client.get("/api/anomalies", params={"range": "24h"}).json()
+    assert anomalies["total"] > 0
+    assert all(a["is_demo"] for a in anomalies["items"])
+    incidents = client.get("/api/incidents", params={"status": "open"}).json()
+    assert incidents["total"] >= 1
+    # Investigation of the DB story should land on a probable cause backed by evidence
+    invs = client.get("/api/investigations", params={"range": "24h", "size": 50}).json()["items"]
+    assert invs
+    causes = {i["root_cause"] for i in invs}
+    assert "db_connection_saturation" in causes or "memory_exhaustion" in causes
+    for inv in invs:
+        assert inv["confidence"] in ("probable", "suspected", "unknown")  # never auto-confirmed
+        detail = client.get(f"/api/investigations/{inv['id']}").json()
+        if inv["root_cause"]:
+            ids = {e["id"] for e in detail["evidence"]}
+            top = detail["candidates"][0]
+            assert set(top["evidence_ids"]) <= ids  # every cause references stored evidence
+    # reports persisted to disk
+    inc = client.get(f"/api/incidents/{incidents['items'][0]['id']}").json()
+    assert inc["persist_status"] == "ok"
+    assert os.path.exists(os.path.join(inc["report_path"], "evidence.json"))
+    # trend forecast for disk growth on demo-web-01
+    preds = client.get("/api/predictions", params={"range": "24h"}).json()["items"]
+    assert any(p["category"] == "disk_capacity" and p["method"] == "trend" and p["probability"] is None for p in preds)
+    # admin confirmation path
+    probable = next((i for i in invs if i["root_cause"]), None)
+    if probable:
+        r = client.post(f"/api/incidents/{probable['incident_id']}/confirm")
+        assert r.status_code == 200 and r.json()["status"] == "confirmed"
+    # remove demo data
+    assert client.delete("/api/data/demo").status_code == 200
+    assert client.get("/api/dashboard").json()["cards"]["demo_present"] is False
+
+
+def test_ingest_requires_token(client):
+    assert client.post("/api/ingest/logs", json={"entries": []}).status_code == 401
+    r = client.post("/api/ingest/logs", json={"entries": []}, headers={"X-Ingest-Token": "ingest-token"})
+    assert r.status_code == 200
+
+
+def test_system_health_distinguishes_monitoring(client):
+    comps = {c["name"]: c for c in client.get("/api/system/health").json()["components"]}
+    assert comps["Database"]["status"] == "up"
+    assert "Prometheus" in comps and "ML API (laptop)" in comps
