@@ -64,6 +64,9 @@ def _check_interval(v):
 
 class ServerIn(BaseModel):
     name: str = Field(min_length=2, max_length=120)
+    source: Literal["prometheus", "agent"] = "prometheus"
+    distro: str = Field(default="", max_length=40, pattern=r"^$|^(ubuntu|debian|fedora|rhel|rocky|alma|centos|opensuse|other)$")
+    location: str = Field(default="", max_length=120)
     hostname: str = Field(default="", max_length=255)
     kind: Literal["linux", "docker"] = "linux"
     environment: str = Field(default="production", max_length=40)
@@ -75,6 +78,8 @@ class ServerIn(BaseModel):
 
 class ServerPatch(BaseModel):
     name: str | None = Field(default=None, min_length=2, max_length=120)
+    distro: str | None = Field(default=None, max_length=40, pattern=r"^$|^(ubuntu|debian|fedora|rhel|rocky|alma|centos|opensuse|other)$")
+    location: str | None = Field(default=None, max_length=120)
     hostname: str | None = Field(default=None, max_length=255)
     kind: Literal["linux", "docker"] | None = None
     environment: str | None = Field(default=None, max_length=40)
@@ -185,3 +190,109 @@ class EventIn(BaseModel):
     kind: str = Field(max_length=40, pattern=r"^[a-z_]+$")
     message: str = Field(min_length=1, max_length=4000)
     ts: datetime | None = None
+
+
+# ---------------------------------------------------------------- Vorzex agent (push)
+class _Lenient(BaseModel):
+    model_config = {"extra": "ignore"}
+
+
+class AgentSystemIn(_Lenient):
+    hostname: str = Field(default="", max_length=255)
+    os_name: str = Field(default="", max_length=120)
+    os_id: str = Field(default="", max_length=40)
+    os_version: str = Field(default="", max_length=40)
+    kernel: str = Field(default="", max_length=120)
+    arch: str = Field(default="", max_length=40)
+    cpu_model: str = Field(default="", max_length=120)
+    cpu_cores: int | None = Field(default=None, ge=1, le=4096)
+    mem_total: float | None = Field(default=None, ge=0)
+    disk_total: float | None = Field(default=None, ge=0)
+    boot_time: float | None = None
+    interfaces: list[dict] = Field(default_factory=list, max_length=32)
+    python: str = Field(default="", max_length=20)
+    events_supported: bool = False
+
+
+class AgentHeartbeatIn(_Lenient):
+    agent_version: str = Field(default="", max_length=20)
+    system: AgentSystemIn | None = None
+
+
+Pct = Field(default=None, ge=0, le=100)
+NonNeg = Field(default=None, ge=0)
+
+
+class AgentMetricsData(_Lenient):
+    cpu_pct: float | None = Pct
+    iowait_pct: float | None = Pct
+    per_core: list[float] = Field(default_factory=list, max_length=512)
+    load1: float | None = NonNeg
+    load5: float | None = NonNeg
+    load15: float | None = NonNeg
+    procs: float | None = NonNeg
+    uptime_s: float | None = NonNeg
+    mem_total: float | None = NonNeg
+    mem_avail: float | None = NonNeg
+    mem_used: float | None = NonNeg
+    mem_pct: float | None = Pct
+    swap_pct: float | None = Pct
+    disk_total: float | None = NonNeg
+    disk_used: float | None = NonNeg
+    disk_pct: float | None = Pct
+    disk_read_bps: float | None = NonNeg
+    disk_write_bps: float | None = NonNeg
+    net_in_bps: float | None = NonNeg
+    net_out_bps: float | None = NonNeg
+    net_err_ps: float | None = NonNeg
+    net_drop_ps: float | None = NonNeg
+    tcp_conns: float | None = NonNeg
+    temp_c: float | None = Field(default=None, ge=-40, le=200)
+    pressure: dict[str, float] | None = None
+
+
+class AgentProcess(_Lenient):
+    pid: int = Field(ge=0)
+    ppid: int = Field(default=0, ge=0)
+    name: str = Field(max_length=64)
+    state: str = Field(default="", max_length=4)
+    cpu_pct: float = Field(default=0, ge=0, le=100_000)
+    mem_pct: float = Field(default=0, ge=0, le=100)
+    rss: float = Field(default=0, ge=0)
+    started_at: float | None = None
+
+
+class AgentProcesses(_Lenient):
+    total: int | None = Field(default=None, ge=0)
+    top_cpu: list[AgentProcess] = Field(default_factory=list, max_length=10)
+    top_mem: list[AgentProcess] = Field(default_factory=list, max_length=10)
+
+
+class AgentEvent(_Lenient):
+    ts: float
+    level: Literal["error", "warning"] = "error"
+    kind: str = Field(default="error", max_length=30)
+    source: str = Field(default="system", max_length=80)
+    message: str = Field(max_length=500)
+
+
+class AgentMetricsIn(_Lenient):
+    collected_at: float
+    agent_version: str = Field(default="", max_length=20)
+    metrics: AgentMetricsData
+    processes: AgentProcesses | None = None
+    events: list[AgentEvent] = Field(default_factory=list, max_length=50)
+    errors: list[str] = Field(default_factory=list, max_length=20)
+    buffered: bool = False
+
+
+Distro = Literal["ubuntu", "debian", "fedora", "rhel", "rocky", "alma", "centos", "opensuse", "other", ""]
+
+
+class DiagnosisStatusIn(BaseModel):
+    status: Literal["investigating", "identified", "monitoring", "resolved", "unconfirmed"]
+    note: str = Field(default="", max_length=500)
+
+
+class AnalyzeIn(BaseModel):
+    incident_id: int = Field(ge=1)

@@ -28,7 +28,7 @@ export default function Analytics() {
       <Card className="mb-4 grid grid-cols-1 gap-2 p-3 sm:grid-cols-3 sm:p-4">
         <Select aria-label="Metric" value={metric} onChange={(e) => setMetric(e.target.value)} options={METRIC_OPTS.map((m) => ({ value: m, label: metricLabel(m) }))} />
         <Select aria-label="Server" value={server} onChange={(e) => setServer(e.target.value)} options={[{ value: "", label: "All servers (compare)" }, ...(servers.data || []).map((s) => ({ value: s.id, label: s.name }))]} />
-        <Select aria-label="Severity" value={severity} onChange={(e) => setSeverity(e.target.value)} options={[{ value: "", label: "Any severity (events)" }, { value: "critical", label: "Critical" }, { value: "warning", label: "Warning" }, { value: "high", label: "High (anomalies)" }]} />
+        <Select aria-label="Severity" value={severity} onChange={(e) => setSeverity(e.target.value)} options={[{ value: "", label: "Any severity (events)" }, { value: "critical", label: "Critical" }, { value: "high", label: "High" }, { value: "medium", label: "Medium" }, { value: "low", label: "Low" }]} />
       </Card>
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <StatCard label="Alerts" value={f ? f.daily.reduce((a, d) => a + d.alerts, 0) : "–"} loading={freq.isLoading} />

@@ -83,6 +83,26 @@ class Server(Base):
     last_collected: Mapped[datetime | None] = mapped_column(TS, nullable=True)
     is_demo: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(TS, default=utcnow)
+    # how metrics arrive: "prometheus" (pulled from a Node Exporter) or "agent" (pushed by the Vorzex agent)
+    source: Mapped[str] = mapped_column(String(20), default="prometheus")
+    distro: Mapped[str] = mapped_column(String(40), default="")          # chosen when registering
+    location: Mapped[str] = mapped_column(String(120), default="")
+    # agent identity: only a SHA-256 of the token is stored; the token itself is shown once
+    agent_token_hash: Mapped[str] = mapped_column(String(64), default="", index=True)
+    agent_token_hint: Mapped[str] = mapped_column(String(16), default="")
+    agent_token_created_at: Mapped[datetime | None] = mapped_column(TS, nullable=True)
+    # pending_setup | connected | offline | auth_failed | agent_error | revoked
+    agent_status: Mapped[str] = mapped_column(String(20), default="")
+    agent_version: Mapped[str] = mapped_column(String(20), default="")
+    agent_error: Mapped[str] = mapped_column(String(500), default="")
+    first_contact_at: Mapped[datetime | None] = mapped_column(TS, nullable=True)
+    last_heartbeat: Mapped[datetime | None] = mapped_column(TS, nullable=True)
+    last_report_at: Mapped[datetime | None] = mapped_column(TS, nullable=True)
+    last_auth_failure_at: Mapped[datetime | None] = mapped_column(TS, nullable=True)
+    os_name: Mapped[str] = mapped_column(String(120), default="")
+    kernel: Mapped[str] = mapped_column(String(120), default="")
+    arch: Mapped[str] = mapped_column(String(40), default="")
+    system_info: Mapped[dict] = mapped_column(JSON, default=dict)
     services: Mapped[list["Service"]] = relationship(back_populates="server", cascade="all, delete-orphan")
 
 
@@ -156,11 +176,26 @@ class MetricSample(Base):
     net_out_bps: Mapped[float | None] = mapped_column(Float, nullable=True)
     net_err_ps: Mapped[float | None] = mapped_column(Float, nullable=True)
     tcp_conns: Mapped[float | None] = mapped_column(Float, nullable=True)
+    iowait_pct: Mapped[float | None] = mapped_column(Float, nullable=True)
+    temp_c: Mapped[float | None] = mapped_column(Float, nullable=True)
+    net_drop_ps: Mapped[float | None] = mapped_column(Float, nullable=True)
     resp_ms: Mapped[float | None] = mapped_column(Float, nullable=True)
     req_count: Mapped[float | None] = mapped_column(Float, nullable=True)
     err_rate: Mapped[float | None] = mapped_column(Float, nullable=True)
     availability: Mapped[float | None] = mapped_column(Float, nullable=True)
     is_demo: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class ProcessSnapshot(Base):
+    """Busiest processes reported by the agent with one metric report."""
+    __tablename__ = "process_snapshots"
+    __table_args__ = (Index("ix_proc_server_ts", "server_id", "ts"),)
+    id: Mapped[int] = mapped_column(BigId, primary_key=True)
+    server_id: Mapped[int] = mapped_column(ForeignKey("servers.id", ondelete="CASCADE"))
+    ts: Mapped[datetime] = mapped_column(TS, default=utcnow)
+    total: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    top_cpu: Mapped[list] = mapped_column(JSON, default=list)
+    top_mem: Mapped[list] = mapped_column(JSON, default=list)
 
 
 class ServiceCheck(Base):
@@ -288,6 +323,9 @@ class Investigation(Base):
     steps: Mapped[list] = mapped_column(JSON, default=list)
     ml_used: Mapped[bool] = mapped_column(Boolean, default=False)
     ml_note: Mapped[str] = mapped_column(String(255), default="")
+    # AI Diagnosis: investigating | identified | monitoring | resolved | unconfirmed
+    diagnosis_status: Mapped[str] = mapped_column(String(20), default="investigating")
+    diagnosis: Mapped[dict] = mapped_column(JSON, default=dict)   # structured explanation (see services/diagnosis.py)
 
     @property
     def code(self) -> str:

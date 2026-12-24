@@ -6,6 +6,7 @@ import { useAction, useApi } from "../lib/hooks";
 import { useAuth } from "../lib/auth";
 import { fmtMs, fmtTime, timeAgo, titleCase } from "../lib/format";
 import ServerForm from "../components/ServerForm";
+import { AgentPanel, ProcessesCard } from "../components/AgentPanel";
 import ServiceForm from "../components/ServiceForm";
 import ServerMetrics, { LatestSummary } from "../components/ServerMetrics";
 import TimeRange, { toParams } from "../components/TimeRange";
@@ -20,7 +21,7 @@ export default function ServerDetail() {
   const { can } = useAuth();
   const isAdmin = can("servers"); // owner, or an administrator the owner granted "servers"
   const nav = useNavigate();
-  const [tab, setTab] = useState("metrics");
+  const [tabState, setTab] = useState(null);
   const [range, setRange] = useState({ range: "24h" });
   const [edit, setEdit] = useState(false);
   const [svc, setSvc] = useState(false);
@@ -29,20 +30,26 @@ export default function ServerDetail() {
   if (q.isLoading) return <Card><LoadingBlock rows={6} /></Card>;
   if (q.isError) return <ErrorState error={q.error} onRetry={q.refetch} />;
   const s = q.data;
+  const isAgent = s.source === "agent";
+  const tab = tabState || (isAgent && s.agent_status !== "connected" && s.agent_status !== "offline" ? "agent" : "metrics");
   return (
     <>
       <Link to="/servers" className="mb-3 inline-flex items-center gap-1 text-xs font-medium text-muted hover:text-fg"><ArrowLeft className="size-3.5" />Servers</Link>
       <PageHeader title={<span className="flex flex-wrap items-center gap-2">{s.name} <StatusBadge status={s.status} /> {s.is_demo && <DemoBadge />}</span>}
-        description={`${s.hostname || "—"} · ${titleCase(s.kind)} · ${s.environment}`}
+        description={[s.hostname || null, s.os_name || titleCase(s.kind), s.environment, s.location || null,
+          isAgent ? "Vorzex agent" : s.exporter_target ? "Prometheus exporter" : null].filter(Boolean).join(" · ")}
         actions={<>
           <TimeRange value={range} onChange={setRange} />
           <a href={`/api/analytics/history.csv${qs({ server_id: s.id, ...toParams(range) })}`}><Button icon={Download}>CSV</Button></a>
           {isAdmin && <Button icon={Pencil} onClick={() => setEdit(true)}>Edit</Button>}
           {isAdmin && <Button variant="danger-outline" icon={Trash2} onClick={() => setDel(true)}>Remove</Button>}
         </>} />
-      <Tabs value={tab} onChange={setTab} tabs={[{ value: "metrics", label: "Metrics" }, { value: "services", label: "Services", count: s.services.length },
+      <Tabs value={tab} onChange={setTab} tabs={[{ value: "metrics", label: "Metrics" }, ...(isAgent ? [{ value: "processes", label: "Processes" }, { value: "agent", label: "Agent" }] : []),
+        { value: "services", label: "Services", count: s.services.length },
         { value: "events", label: "Events", count: s.recent_events.length }, { value: "config", label: "Configuration" }]} />
       {tab === "metrics" && <div className="space-y-6"><LatestSummary latest={s.latest} server={s} /><ServerMetrics serverId={s.id} range={range} demo={s.is_demo} live /></div>}
+      {tab === "processes" && <ProcessesCard server={s} />}
+      {tab === "agent" && <AgentPanel server={s} canEdit={isAdmin} />}
       {tab === "services" && (
         <Card>
           <CardHeader title="Monitored services" subtitle="HTTP health probes run every minute; dependencies are configured on the Service Dependencies page."
@@ -87,7 +94,9 @@ export default function ServerDetail() {
         <Card className="p-4 sm:p-5">
           <KeyValue items={[["Exporter target", <span className="font-mono">{s.exporter_target || "—"}</span>],
             ["Monitoring interval", `${s.effective_interval_s / 60} minutes${s.uses_default_interval ? " (global default)" : ""}`],
-            ["CPU cores", s.cpu_cores], ["Registered", fmtTime(s.created_at)], ["Last seen by Prometheus", timeAgo(s.last_seen)],
+            ["Connection", isAgent ? "Vorzex agent (push over HTTPS)" : "Prometheus Node Exporter (pull)"],
+            ["Linux distribution", s.distro || "—"], ["Location", s.location || "—"],
+            ["CPU cores", s.cpu_cores], ["Registered", fmtTime(s.created_at)], [isAgent ? "Last contact" : "Last seen by Prometheus", timeAgo(s.last_seen)],
             ["Last routine sample", timeAgo(s.last_collected)], ["Open anomalies", s.open_anomalies], ["Active predictions", s.active_predictions],
             ["Description", s.description || "—"]]} />
         </Card>

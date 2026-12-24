@@ -4,6 +4,8 @@ from sqlalchemy.orm import Session
 from ..models import Setting
 
 INTERVAL_OPTIONS = {
+    60: "1 minute — Live troubleshooting",
+    120: "2 minutes — Very active",
     300: "5 minutes — Heavy workload",
     600: "10 minutes — Higher activity",
     900: "15 minutes — Moderate activity",
@@ -27,6 +29,8 @@ DEFAULTS: dict = {
         "resp_ms_warning": 1500, "err_rate_warning": 5,
     },
     "anomaly": {"z_threshold": 3.0, "min_samples": 12, "window": 288},
+    # agent servers are marked offline after this long without any contact (heartbeats come every minute)
+    "agent_offline_after_s": 300,
 }
 
 

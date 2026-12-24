@@ -112,15 +112,21 @@ def incident_action(incident_id: int, action: str, request: Request, body: Incid
         if not inv or not inv.root_cause:
             raise HTTPException(400, "There is no identified cause to confirm. Run an investigation first.")
         inv.confidence = "confirmed"
+        inv.diagnosis_status = "identified"
         i.status = "confirmed"
         msg = f"Root cause '{inv.root_cause_label}' confirmed by administrator"
     elif action == "resolve":
         i.status, i.resolved_at, i.resolved_by, i.resolution_note = "resolved", now, admin.username, note
         for a in db.scalars(select(Alert).where(Alert.incident_id == i.id, Alert.status != "resolved")).all():
             a.status = "resolved"
+        for inv in db.scalars(select(Investigation).where(Investigation.incident_id == i.id)).all():
+            inv.diagnosis_status = "resolved"
         msg = "Incident resolved" + (f": {note}" if note else "")
     elif action == "reopen":
         i.status, i.resolved_at = "unresolved", None
+        for inv in db.scalars(select(Investigation).where(Investigation.incident_id == i.id,
+                                                          Investigation.diagnosis_status == "resolved")).all():
+            inv.diagnosis_status = "identified" if inv.confidence in ("probable", "confirmed") else "unconfirmed"
         msg = "Incident reopened"
     elif action == "investigate":
         audit.record(db, "investigation_requested", i.code, user=admin, ip=client_ip(request))

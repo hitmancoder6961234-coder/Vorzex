@@ -3,7 +3,7 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-do
 import {
   Activity, BarChart3, Download, Bell, BellRing, Boxes, BrainCircuit, ChevronsLeft, ChevronsRight, ClipboardList, Cpu, Database,
   FileBarChart, FlaskConical, GaugeCircle, GitBranch, History, KeyRound, LayoutDashboard, Lightbulb, LogOut, Menu, Moon,
-  Plug, ScanSearch, Search as SearchIcon, Server, Settings, ShieldAlert, Siren, Sun, TestTubeDiagonal,
+  Plug, ScanSearch, Search as SearchIcon, Server, Settings, ShieldAlert, Siren, Sparkles, Sun, TestTubeDiagonal,
   ShieldCheck, TrendingUp, UserRound, Users, Waypoints, X,
 } from "lucide-react";
 import { useAuth } from "../lib/auth";
@@ -20,6 +20,7 @@ export const NAV = [
     { to: "/monitoring", label: "Live Monitoring", icon: Activity },
   ] },
   { group: "Intelligence", items: [
+    { to: "/diagnosis", label: "AI Diagnosis", icon: Sparkles },
     { to: "/anomalies", label: "Anomaly Detection", icon: ScanSearch },
     { to: "/predictions", label: "Failure Prediction", icon: TrendingUp },
     { to: "/rca", label: "Root Cause Analysis", icon: GitBranch },

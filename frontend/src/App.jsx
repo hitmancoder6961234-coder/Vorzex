@@ -16,6 +16,7 @@ const pages = {
   Anomalies: P(() => import("./pages/Anomalies")),
   Predictions: P(() => import("./pages/Predictions")),
   Rca: P(() => import("./pages/Rca")),
+  Diagnosis: P(() => import("./pages/Diagnosis")),
   Dependencies: P(() => import("./pages/Dependencies")),
   Recommendations: P(() => import("./pages/Recommendations")),
   Incidents: P(() => import("./pages/Incidents")),
@@ -54,7 +55,7 @@ function Protected({ children }) {
 export default function App() {
   const routes = [
     ["/", "Dashboard"], ["/infrastructure", "Infrastructure"], ["/monitoring", "Monitoring"],
-    ["/anomalies", "Anomalies"], ["/predictions", "Predictions"], ["/rca", "Rca"], ["/rca/:id", "Rca"],
+    ["/anomalies", "Anomalies"], ["/predictions", "Predictions"], ["/rca", "Rca"], ["/rca/:id", "Rca"], ["/diagnosis", "Diagnosis"], ["/diagnosis/:id", "Diagnosis"],
     ["/dependencies", "Dependencies"], ["/recommendations", "Recommendations"], ["/incidents", "Incidents"],
     ["/incidents/:id", "IncidentDetail"], ["/alerts", "Incidents"], ["/timeline", "Timeline"], ["/servers", "Servers"],
     ["/servers/:id", "ServerDetail"], ["/notifications", "Notifications"], ["/ml/api", "MlApi"], ["/ml/models", "MlModels"],

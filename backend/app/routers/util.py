@@ -8,10 +8,14 @@ RANGES = {"1h": timedelta(hours=1), "6h": timedelta(hours=6), "24h": timedelta(h
           "7d": timedelta(days=7), "30d": timedelta(days=30)}
 
 
+# never serialised, whatever the caller asks for
+SECRET_COLUMNS = {"agent_token_hash", "password_hash", "api_key_enc", "token_hash"}
+
+
 def to_dict(obj, extra: dict | None = None, exclude: set | None = None) -> dict:
     out = {}
     for col in obj.__table__.columns:
-        if exclude and col.key in exclude:
+        if col.key in SECRET_COLUMNS or (exclude and col.key in exclude):
             continue
         v = getattr(obj, col.key)
         out[col.key] = v.isoformat() if isinstance(v, datetime) else v

@@ -178,7 +178,7 @@ def seed(db: Session) -> dict:
         monitor._alerts_for_sample(db, s, latest, [])
         for a in anomalies:
             if a.severity in ("high", "critical"):
-                sev = "critical" if a.severity == "critical" else "warning"
+                sev = a.severity
                 incidents.raise_alert(db, server=s, rule=f"anomaly_{a.metric}", severity=sev, anomaly_id=a.id,
                                       important=True, title=f"Anomaly on {s.name}: {a.evidence.get('label', a.metric)}",
                                       description=a.evidence.get("explanation", ""), metric={a.metric: a.observed})

@@ -6,9 +6,10 @@ from sqlalchemy.orm import Session
 
 from ..core.db import get_db
 from ..core.deps import client_ip, current_user, require_perm
-from ..models import (Alert, Anomaly, InfraEvent, MetricSample, Prediction, Server, Service, User)
+from ..models import (Alert, Anomaly, InfraEvent, MetricSample, Prediction, ProcessSnapshot, Server, Service, User,
+                      utcnow)
 from ..schemas import ServerIn, ServerPatch
-from ..services import audit, prometheus, settings_store
+from ..services import agent, audit, prometheus, settings_store
 from .util import time_window, to_dict
 
 router = APIRouter(prefix="/api/servers", tags=["servers"])
@@ -16,7 +17,7 @@ router = APIRouter(prefix="/api/servers", tags=["servers"])
 SERIES_FIELDS = ["cpu_pct", "load1", "load5", "load15", "procs", "mem_pct", "mem_used", "mem_total", "swap_pct",
                  "disk_pct", "disk_used", "disk_total", "disk_read_bps", "disk_write_bps", "net_in_bps",
                  "net_out_bps", "net_err_ps", "tcp_conns", "resp_ms", "req_count", "err_rate", "availability",
-                 "uptime_s", "mem_avail"]
+                 "uptime_s", "mem_avail", "iowait_pct", "temp_c", "net_drop_ps"]
 
 
 def server_out(db: Session, s: Server) -> dict:
@@ -42,13 +43,25 @@ def create_server(body: ServerIn, request: Request, db: Session = Depends(get_db
         raise HTTPException(409, "A server with this name already exists")
     if body.exporter_target and db.scalar(select(Server).where(Server.exporter_target == body.exporter_target)):
         raise HTTPException(409, "This exporter target is already registered")
-    s = Server(**body.model_dump())
+    data = body.model_dump()
+    if body.source == "agent":
+        data["exporter_target"] = ""
+    s = Server(**data)
+    token = None
+    if body.source == "agent":
+        token = agent.issue_token(s)
+        s.agent_status, s.status_reason = "pending_setup", "Waiting for the agent to connect"
     db.add(s)
     db.flush()
     db.add(InfraEvent(server_id=s.id, kind="server_registered", message=f"Server {s.name} registered by {admin.username}"))
-    audit.record(db, "server_registered", s.name, body.model_dump(), user=admin, ip=client_ip(request))
+    audit.record(db, "server_registered", s.name, {**data, "agent_token": "issued" if token else None},
+                 user=admin, ip=client_ip(request))
     prometheus.write_targets(db)
-    return server_out(db, s)
+    out = server_out(db, s)
+    if token:
+        out["agent_token"] = token          # shown once; only its hash is stored
+        out["setup"] = agent.setup_instructions(s, str(request.base_url))
+    return out
 
 
 @router.get("/{server_id}")
@@ -87,6 +100,58 @@ def update_server(server_id: int, body: ServerPatch, request: Request, db: Sessi
     audit.record(db, action, s.name, changes, user=admin, ip=client_ip(request))
     prometheus.write_targets(db)
     return server_out(db, s)
+
+
+def _agent_server(db: Session, server_id: int) -> Server:
+    s = db.get(Server, server_id)
+    if not s:
+        raise HTTPException(404, "Server not found")
+    if s.source != "agent":
+        raise HTTPException(400, "This server is monitored through Prometheus, not the Vorzex agent")
+    return s
+
+
+@router.get("/{server_id}/agent-setup")
+def agent_setup(server_id: int, request: Request, db: Session = Depends(get_db), _: User = Depends(require_perm("servers"))):
+    return agent.setup_instructions(_agent_server(db, server_id), str(request.base_url))
+
+
+@router.post("/{server_id}/agent-token")
+def rotate_agent_token(server_id: int, request: Request, db: Session = Depends(get_db),
+                       admin: User = Depends(require_perm("servers"))):
+    """New token for this server. The old one stops working immediately."""
+    s = _agent_server(db, server_id)
+    token = agent.issue_token(s)
+    if s.agent_status in ("revoked", "auth_failed", ""):
+        s.agent_status = "pending_setup" if not s.first_contact_at else "offline"
+    db.add(InfraEvent(server_id=s.id, kind="agent_token", message=f"Agent token replaced by {admin.username}"))
+    audit.record(db, "agent_token_rotated", s.name, {"hint": s.agent_token_hint}, user=admin, ip=client_ip(request))
+    return {"agent_token": token, "setup": agent.setup_instructions(s, str(request.base_url))}
+
+
+@router.delete("/{server_id}/agent-token")
+def revoke_agent_token(server_id: int, request: Request, db: Session = Depends(get_db),
+                       admin: User = Depends(require_perm("servers"))):
+    s = _agent_server(db, server_id)
+    s.agent_token_hash, s.agent_token_hint, s.agent_status = "", "", "revoked"
+    s.status, s.status_reason = "unknown", "Agent token revoked - create a new token to reconnect"
+    db.add(InfraEvent(server_id=s.id, kind="agent_token", message=f"Agent token revoked by {admin.username}"))
+    audit.record(db, "agent_token_revoked", s.name, user=admin, ip=client_ip(request))
+    return server_out(db, s)
+
+
+@router.get("/{server_id}/processes")
+def server_processes(server_id: int, at: datetime | None = None, db: Session = Depends(get_db),
+                     _: User = Depends(current_user)):
+    """Busiest processes from the latest agent report (or the report closest before `at`)."""
+    s = db.get(Server, server_id)
+    if not s:
+        raise HTTPException(404, "Server not found")
+    stmt = select(ProcessSnapshot).where(ProcessSnapshot.server_id == s.id)
+    if at:
+        stmt = stmt.where(ProcessSnapshot.ts <= at)
+    snap = db.scalar(stmt.order_by(ProcessSnapshot.ts.desc()).limit(1))
+    return {"server_id": s.id, "supported": s.source == "agent", "snapshot": to_dict(snap) if snap else None}
 
 
 @router.delete("/{server_id}")

@@ -29,7 +29,7 @@ function IncidentsTab() {
       <div className="flex flex-col gap-2 border-b border-line p-3 sm:flex-row sm:flex-wrap sm:items-center sm:px-5">
         <SearchInput value={search} onChange={(v) => { setSearch(v); setPage(1); }} placeholder="Search incidents…" className="sm:w-64" />
         <Select aria-label="Status" className="sm:w-56" value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }} options={STATUSES.map(([value, label]) => ({ value, label }))} />
-        <Select aria-label="Severity" className="sm:w-40" value={severity} onChange={(e) => { setSeverity(e.target.value); setPage(1); }} options={[{ value: "", label: "Any severity" }, { value: "critical", label: "Critical" }, { value: "warning", label: "Warning" }]} />
+        <Select aria-label="Severity" className="sm:w-40" value={severity} onChange={(e) => { setSeverity(e.target.value); setPage(1); }} options={[{ value: "", label: "Any severity" }, ...[{ value: "critical", label: "Critical" }, { value: "high", label: "High" }, { value: "medium", label: "Medium" }, { value: "low", label: "Low" }, { value: "info", label: "Informational" }]]} />
         {status !== "open" && <div className="sm:ml-auto"><TimeRange value={range} onChange={setRange} options={[{ value: "24h", label: "24h" }, { value: "7d", label: "7d" }]} /></div>}
       </div>
       <QueryState query={q} empty={!q.data?.items.length} emptyState={<EmptyState icon={Siren} title="No incidents" description="Only important alerts create incidents. Normal telemetry never does." />}>
@@ -65,7 +65,7 @@ function AlertsTab() {
         <Select aria-label="Status" className="sm:w-44" value={f.status} onChange={(e) => { setF({ ...f, status: e.target.value }); setPage(1); }}
           options={[{ value: "active", label: "Active" }, { value: "open", label: "Open" }, { value: "acknowledged", label: "Acknowledged" }, { value: "resolved", label: "Resolved" }, { value: "", label: "Any" }]} />
         <Select aria-label="Severity" className="sm:w-40" value={f.severity} onChange={(e) => { setF({ ...f, severity: e.target.value }); setPage(1); }}
-          options={[{ value: "", label: "Any severity" }, { value: "critical", label: "Critical" }, { value: "warning", label: "Warning" }, { value: "info", label: "Informational" }]} />
+          options={[{ value: "", label: "Any severity" }, ...[{ value: "critical", label: "Critical" }, { value: "high", label: "High" }, { value: "medium", label: "Medium" }, { value: "low", label: "Low" }, { value: "info", label: "Informational" }]]} />
         <div className="sm:ml-auto"><TimeRange value={range} onChange={setRange} /></div>
       </div>
       <QueryState query={q} empty={!q.data?.items.length} emptyState={<EmptyState title="No alerts" />}>

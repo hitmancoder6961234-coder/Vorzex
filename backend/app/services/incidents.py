@@ -23,6 +23,9 @@ STATUS_LABEL = {
     "unresolved": "Unresolved", "resolved": "Resolved",
 }
 GROUP_WINDOW = timedelta(minutes=30)
+# five alert severities -> three notification levels
+SEVERITIES = ("critical", "high", "medium", "low", "info")
+NOTIFY_LEVEL = {"critical": "critical", "high": "warning", "medium": "warning", "warning": "warning", "low": "info", "info": "info"}
 
 
 def add_event(db: Session, incident: Incident, kind: str, message: str, actor: str = "system") -> None:
@@ -77,7 +80,7 @@ def raise_alert(db: Session, *, server: Server | None, rule: str, title: str, se
             if _rank(severity) > _rank(incident.severity):
                 incident.severity = severity
         alert.incident_id = incident.id
-    notifier.notify(db, "critical" if severity == "critical" else "warning" if severity == "warning" else "info",
+    notifier.notify(db, NOTIFY_LEVEL.get(severity, "info"),
                     title, description, link=f"/incidents/{incident.id}" if incident else "/alerts")
     db.flush()
     return alert, incident, is_new
@@ -95,7 +98,7 @@ def clear_alerts(db: Session, server_id: int, rules: set[str]) -> None:
 
 
 def _rank(sev: str) -> int:
-    return {"info": 0, "low": 0, "warning": 1, "medium": 1, "high": 2, "critical": 3}.get(sev, 0)
+    return {"info": 0, "low": 1, "warning": 2, "medium": 2, "high": 3, "critical": 4}.get(sev, 0)
 
 
 def _iso(v):

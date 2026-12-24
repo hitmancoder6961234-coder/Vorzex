@@ -15,7 +15,7 @@ from .core.db import SessionLocal
 from .core.logging import setup_logging
 from .core.security import hash_password
 from .models import InfraEvent, Server, User
-from .routers import (analytics, auth, backups, dashboard, intelligence, ml, operations, search, servers, services, system,
+from .routers import (agent, analysis, analytics, auth, backups, dashboard, intelligence, ml, operations, search, servers, services, system,
                       users)
 from .services import prometheus, scheduler
 
@@ -80,6 +80,11 @@ if get_settings().cors_origins:
 @app.middleware("http")
 async def headers_and_logging(request: Request, call_next):
     started = time.perf_counter()
+    # versioned API: /api/v1/<x> is the same as /api/<x> (the agent API lives natively under /api/v1/agent)
+    path = request.scope["path"]
+    if path.startswith("/api/v1/") and not path.startswith("/api/v1/agent"):
+        request.scope["path"] = "/api/" + path[len("/api/v1/"):]
+        request.scope["raw_path"] = request.scope["path"].encode()
     response = await call_next(request)
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("X-Frame-Options", "DENY")
@@ -105,5 +110,6 @@ async def unhandled(_: Request, exc: Exception):
     return JSONResponse(status_code=500, content={"detail": "Internal server error. The event was logged."})
 
 
-for r in (auth, users, servers, services, dashboard, intelligence, operations, ml, analytics, system, search, backups):
+for r in (auth, users, servers, services, dashboard, intelligence, operations, ml, analytics, system, search, backups,
+          agent, analysis):
     app.include_router(r.router)

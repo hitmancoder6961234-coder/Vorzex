@@ -7,8 +7,9 @@ import { useAuth } from "../lib/auth";
 import { fmtPct, timeAgo } from "../lib/format";
 import DataTable from "../components/DataTable";
 import ServerForm from "../components/ServerForm";
+import AddServerWizard from "../components/AddServerWizard";
 import {
-  Badge, Button, Card, ConfirmDialog, DemoBadge, EmptyState, IconButton, PageHeader, QueryState, SearchInput, StatusBadge,
+  Button, Card, ConfirmDialog, DemoBadge, EmptyState, IconButton, PageHeader, QueryState, SearchInput, StatusBadge,
 } from "../components/ui";
 
 export default function Servers() {
@@ -18,17 +19,18 @@ export default function Servers() {
   const [params, setParams] = useSearchParams();
   const [edit, setEdit] = useState(null);
   const [formOpen, setFormOpen] = useState(false);
+  const [addOpen, setAddOpen] = useState(false);
   const [del, setDel] = useState(null);
   const [search, setSearch] = useState("");
   const nav = useNavigate();
-  useEffect(() => { if (params.get("new") && isAdmin) { setEdit(null); setFormOpen(true); setParams({}, { replace: true }); } }, [params, isAdmin, setParams]);
+  useEffect(() => { if (params.get("new") && isAdmin) { setAddOpen(true); setParams({}, { replace: true }); } }, [params, isAdmin, setParams]);
   const remove = useAction((s) => api.del(`/api/servers/${s.id}`), { success: "Server removed", invalidate: ["servers", "dashboard"], onSuccess: () => setDel(null) });
   const rows = (q.data || []).filter((s) => !search || `${s.name} ${s.hostname} ${s.exporter_target}`.toLowerCase().includes(search.toLowerCase()));
 
   return (
     <>
-      <PageHeader title="Server Management" description="Register, configure and remove monitored servers. Changes take effect without restarting."
-        actions={isAdmin && <Button variant="primary" icon={Plus} onClick={() => { setEdit(null); setFormOpen(true); }}>Register server</Button>} />
+      <PageHeader title="Server Management" description="Add Linux servers with the Vorzex agent, configure and remove them. Changes take effect without reinstalling anything."
+        actions={isAdmin && <Button variant="primary" icon={Plus} onClick={() => setAddOpen(true)}>Add server</Button>} />
       <Card>
         <div className="flex items-center justify-between gap-3 border-b border-line p-3 sm:px-5">
           <SearchInput value={search} onChange={setSearch} placeholder="Search servers…" className="w-full sm:w-72" />
@@ -38,12 +40,15 @@ export default function Servers() {
             { key: "name", header: "Server", mobile: "title", render: (s) => (
               <div className="flex items-center gap-2"><span className="font-medium text-fg">{s.name}</span>{s.is_demo && <DemoBadge />}</div>) },
             { key: "status", header: "Status", render: (s) => <StatusBadge status={s.status} /> },
-            { key: "target", header: "Exporter target", render: (s) => <span className="font-mono text-xs text-muted">{s.exporter_target || "—"}</span> },
-            { key: "kind", header: "Type", render: (s) => <Badge>{s.kind}</Badge> },
+            { key: "method", header: "Connection", render: (s) => s.source === "agent"
+              ? <StatusBadge status={s.agent_status || "pending_setup"} />
+              : <span className="font-mono text-xs text-muted">{s.is_demo ? "demo" : s.exporter_target ? `exporter ${s.exporter_target}` : "—"}</span> },
+            { key: "os", header: "OS", render: (s) => <span className="text-xs text-muted">{s.os_name || (s.kind === "docker" ? "Docker host" : "—")}</span> },
             { key: "interval", header: "Interval", render: (s) => <span className="tabular">{s.effective_interval_s / 60} min{s.uses_default_interval && <span className="text-faint"> (default)</span>}</span> },
             { key: "cpu", header: "CPU", align: "right", render: (s) => fmtPct(s.latest?.cpu_pct) },
             { key: "mem", header: "Memory", align: "right", render: (s) => fmtPct(s.latest?.mem_pct) },
-            { key: "seen", header: "Last sample", render: (s) => <span className="text-muted">{timeAgo(s.last_collected)}</span> },
+            { key: "uptime", header: "Uptime", align: "right", render: (s) => <span className="text-muted">{s.latest?.uptime_s ? `${Math.floor(s.latest.uptime_s / 86400)} d` : "—"}</span> },
+            { key: "seen", header: "Last seen", render: (s) => <span className="text-muted">{timeAgo(s.source === "agent" ? (s.last_heartbeat || s.last_report_at) : s.last_collected)}</span> },
             ...(isAdmin ? [{ key: "actions", header: <span className="sr-only">Actions</span>, align: "right", mobile: "hide", render: (s) => (
               <div className="flex justify-end gap-1" onClick={(e) => e.stopPropagation()}>
                 <IconButton label={`Edit ${s.name}`} icon={Pencil} onClick={() => { setEdit(s); setFormOpen(true); }} />
@@ -53,6 +58,7 @@ export default function Servers() {
         </QueryState>
       </Card>
       <ServerForm open={formOpen} onClose={() => setFormOpen(false)} server={edit} />
+      <AddServerWizard open={addOpen} onClose={() => setAddOpen(false)} />
       <ConfirmDialog open={!!del} onClose={() => setDel(null)} danger confirmLabel="Remove server" loading={remove.isPending}
         onConfirm={() => remove.mutate(del)} title={`Remove ${del?.name}?`}
         description="Its telemetry, anomalies and alerts are deleted. Incident reports already saved remain." />

@@ -193,6 +193,13 @@ const STATUS = {
   low: ["neutral", Info, "Low"], info: ["info", Info, "Info"], unknown: ["neutral", CircleHelp, "Unknown"],
   disconnected: ["neutral", WifiOff, "Disconnected"], not_used: ["neutral", CircleDashed, "Not in use"], active: ["info", CircleAlert, "Active"],
   probable: ["warn", CircleAlert, "Probable"], suspected: ["neutral", CircleHelp, "Suspected"],
+  // agent connection
+  pending_setup: ["neutral", CircleDashed, "Pending Setup"], connecting: ["info", Loader2, "Connecting"],
+  connected: ["good", CheckCircle2, "Connected"], auth_failed: ["crit", ShieldAlert, "Authentication Failed"],
+  agent_error: ["warn", AlertTriangle, "Agent Error"], revoked: ["neutral", X, "Token Revoked"],
+  // AI diagnosis
+  investigating: ["info", Loader2, "Investigating"], identified: ["good", CheckCircle2, "Identified"],
+  monitoring: ["info", Eye, "Monitoring"], unconfirmed: ["neutral", CircleHelp, "Unconfirmed"],
 };
 
 const ROLE = { owner: ["demo", Crown, "Owner"], admin: ["info", ShieldCheck, "Administrator"], viewer: ["neutral", Eye, "Viewer"] };

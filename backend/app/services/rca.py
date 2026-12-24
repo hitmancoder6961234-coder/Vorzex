@@ -10,13 +10,13 @@ from __future__ import annotations
 
 import logging
 import re
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..models import (Alert, Anomaly, Evidence, Incident, InfraEvent, Investigation, LogEntry, MetricSample,
-                      Prediction, Recommendation, Server, Service, ServiceCheck, utcnow)
+                      Prediction, ProcessSnapshot, Recommendation, Server, Service, ServiceCheck, utcnow)
 from . import graph, incidents, knowledge, ml_client, prometheus, settings_store
 
 log = logging.getLogger("vorzex.rca")
@@ -88,7 +88,8 @@ def run(db: Session, incident_id: int) -> Investigation:
                           f"unhealthy: {', '.join(s.name for s in unhealthy) or 'none'}")
 
     # Monitoring self-check: is this a failure of Vorzex's own pipeline?
-    prom_ok, prom_err = (True, "") if (server and server.is_demo) else prometheus.ready()
+    # agent servers push their data and do not depend on Prometheus
+    prom_ok, prom_err = (True, "") if (not server or server.is_demo or server.source == "agent") else prometheus.ready()
     if not prom_ok:
         ev.add("event", "prometheus_down", f"Prometheus is not ready ({prom_err}); metric gaps may be a monitoring "
                                            f"failure, not an infrastructure failure", {"error": prom_err},
@@ -209,6 +210,10 @@ def run(db: Session, incident_id: int) -> Investigation:
     _step(inv, 6, "done", f"Roots: {', '.join(dep['investigate_first']) or 'none'}; "
                           f"affected: {len(dep['affected_services'])}")
 
+    # Processes (agent servers): which process dominated, and did it start shortly before the problem?
+    if server:
+        _process_evidence(db, ev, server, incident, samples)
+
     # ML classification (supporting only)
     if ml_client.is_available(db) and samples:
         last = samples[-1]
@@ -290,6 +295,11 @@ def run(db: Session, incident_id: int) -> Investigation:
     _step(inv, 9, "done", f"{recs} advisory recommendation(s) created (no automatic remediation)")
 
     inv.status, inv.finished_at = "completed", utcnow()
+    inv.diagnosis_status = "resolved" if incident.status == "resolved" else (
+        "identified" if inv.confidence in ("probable", "confirmed") else "unconfirmed")
+    db.flush()
+    from . import diagnosis
+    inv.diagnosis = diagnosis.build(db, inv)
     if incident.status not in ("confirmed", "resolved"):
         incident.status = "probable_cause" if inv.confidence == "probable" else "unresolved"
     incidents.add_event(db, incident, "investigation_completed",
@@ -297,3 +307,62 @@ def run(db: Session, incident_id: int) -> Investigation:
     db.commit()
     incidents.persist_report(db, incident)
     return inv
+
+
+def _process_evidence(db: Session, ev: "_Collector", server: Server, incident: Incident, samples: list) -> None:
+    """Evidence from the agent's process snapshots around the incident. Correlation in time is reported as such,
+    never as proof."""
+    window_end = incident.opened_at + timedelta(minutes=10)
+    snap = db.scalar(select(ProcessSnapshot).where(ProcessSnapshot.server_id == server.id,
+                                                   ProcessSnapshot.ts <= window_end,
+                                                   ProcessSnapshot.ts >= incident.opened_at - timedelta(minutes=30))
+                     .order_by(ProcessSnapshot.ts.desc()).limit(1))
+    if not snap:
+        return
+    cores = max(server.cpu_cores or 1, 1)
+    onset = _onset(samples, incident)
+    earlier = db.scalar(select(ProcessSnapshot).where(ProcessSnapshot.server_id == server.id,
+                                                      ProcessSnapshot.ts < (onset or incident.opened_at) - timedelta(minutes=1))
+                        .order_by(ProcessSnapshot.ts.desc()).limit(1))
+    earlier_pids = {p["pid"] for p in (earlier.top_cpu + earlier.top_mem)} if earlier else set()
+    total_cpu = (samples[-1].cpu_pct if samples and samples[-1].cpu_pct is not None else None)
+
+    def started_note(p: dict) -> tuple[str, int]:
+        if not p.get("started_at") or not onset:
+            return "", 0
+        started = datetime.fromtimestamp(p["started_at"], timezone.utc)
+        mins = (onset - started).total_seconds() / 60
+        if -2 <= mins <= 30:
+            return f"; it started at {started:%H:%M} UTC, {max(mins, 0):.0f} min before the problem began", 1
+        return f"; it has been running since {started:%Y-%m-%d %H:%M} UTC (before the problem)", 0
+
+    top = (snap.top_cpu or [None])[0]
+    if top and top.get("cpu_pct", 0) >= 40:
+        share = top["cpu_pct"] / cores
+        note, recent = started_note(top)
+        dominant = total_cpu is not None and total_cpu > 0 and share >= 0.5 * total_cpu
+        ev.add("process", f"process:cpu:{top['pid']}",
+               f"Process {top['name']} (PID {top['pid']}) used {top['cpu_pct']:.0f}% of one core "
+               f"({share:.0f}% of all {cores} cores)" + note
+               + ("" if top["pid"] in earlier_pids or not earlier else "; it was not among the busiest processes before"),
+               {"process": top, "cores": cores, "server_cpu_pct": total_cpu, "snapshot_ts": snap.ts.isoformat()},
+               cause="process_cpu", strength=(2 if dominant else 1) + recent, ts=snap.ts)
+    topm = (snap.top_mem or [None])[0]
+    if topm and topm.get("mem_pct", 0) >= 30:
+        note, recent = started_note(topm)
+        ev.add("process", f"process:mem:{topm['pid']}",
+               f"Process {topm['name']} (PID {topm['pid']}) used {topm['mem_pct']:.0f}% of memory "
+               f"({topm['rss'] / 1e9:.2f} GB)" + note,
+               {"process": topm, "snapshot_ts": snap.ts.isoformat()},
+               cause="process_memory", strength=(2 if topm["mem_pct"] >= 50 else 1) + recent, ts=snap.ts)
+
+
+def _onset(samples: list, incident: Incident):
+    """First sample of the run of high CPU / memory that ends at the incident (when the problem began)."""
+    onset = None
+    for s in reversed([x for x in samples if x.ts <= incident.opened_at + timedelta(minutes=5)]):
+        high = (s.cpu_pct or 0) >= 80 or (s.mem_pct or 0) >= 85
+        if not high:
+            break
+        onset = s.ts
+    return onset or incident.opened_at

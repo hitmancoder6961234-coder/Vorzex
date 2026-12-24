@@ -5,6 +5,22 @@ platform cannot invent actions. Nothing here is executed automatically.
 """
 
 CAUSES: dict[str, dict] = {
+    "process_cpu": {
+        "label": "One process using most of the CPU",
+        "action": "Look at the process named in the evidence: what is it doing and why now? Check its logs, "
+                  "`ps -o pid,etime,args -p <PID>`, recent deployments, cron jobs or batch work. Limit it "
+                  "(`nice`, systemd `CPUQuota=`, container CPU limits) or stop it only if it is not expected.",
+        "benefit": "Gives CPU back to the rest of the system and shows whether the load is expected work or a fault.",
+        "risk": "Stopping a process can interrupt legitimate work (backups, builds, reports); confirm what it is first.",
+    },
+    "process_memory": {
+        "label": "One process using most of the memory",
+        "action": "Look at the process named in the evidence: check whether its memory keeps growing (a leak) or "
+                  "is expected for its workload (`ps -o pid,etime,rss,args -p <PID>`, its logs, recent changes). "
+                  "Set a memory limit or restart it in a quiet period if it is leaking.",
+        "benefit": "Prevents swapping and out-of-memory kills of other services.",
+        "risk": "A restart frees memory but drops in-flight work, and a leak comes back until the code is fixed.",
+    },
     "memory_exhaustion": {
         "label": "Memory exhaustion / memory pressure",
         "action": "Identify the processes or containers using the most memory (e.g. `ps aux --sort=-rss | head`, "

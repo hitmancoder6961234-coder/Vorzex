@@ -93,30 +93,18 @@ def health_loop() -> None:
                     "mem_pct": _pct_used(mem_t.get(target), mem_a.get(target)),
                     "disk_pct": _pct_used(disk_t.get(target), disk_a.get(target)),
                 }
-                crit_rules = set()
-                for metric, val in values.items():
-                    key = metric.split("_")[0]
-                    if val is not None and val >= thresholds[f"{key}_critical"]:
-                        crit_rules.add(f"{key}_critical")
-                        _, inc, new = incidents.raise_alert(
-                            db, server=server, rule=f"{key}_critical", severity="critical",
-                            title=f"{server.name}: {_LABEL[key]} at {val:.1f}%",
-                            description=f"{_LABEL[key]} {val:.1f}% is above the critical threshold "
-                                        f"{thresholds[f'{key}_critical']}%", metric={metric: round(val, 2)})
-                        if new:
-                            new_incidents.append(inc.id)
-                incidents.clear_alerts(db, server.id, {f"{k}_critical" for k in ("cpu", "mem", "disk")} - crit_rules)
-                server.status, server.status_reason = _status_from(values, thresholds, crit_rules)
+                evaluate_critical(db, server, values, thresholds, new_incidents)
         elif targets and not prom_ok:
             # A failure of our own monitoring pipeline is NOT an infrastructure failure.
             for s in targets.values():
                 s.status, s.status_reason = "unknown", f"Monitoring pipeline unavailable: Prometheus {prom_err}"
+        agents = agent_health(db, new_incidents)
         db.commit()
         _probe_services(db, thresholds, new_incidents)
         db.commit()
         ml_client.check_health(db)
         _process_ml_queue(db)
-        _mark("health", True, f"{len(targets)} target(s), prometheus={'ok' if prom_ok else prom_err}",
+        _mark("health", True, f"{len(targets)} target(s), {agents} agent(s), prometheus={'ok' if prom_ok else prom_err}",
               (time.perf_counter() - started) * 1000)
     except Exception as exc:  # noqa: BLE001
         db.rollback()
@@ -129,6 +117,59 @@ def health_loop() -> None:
 
 
 _LABEL = {"cpu": "CPU utilisation", "mem": "Memory utilisation", "disk": "Disk utilisation"}
+
+
+def evaluate_critical(db: Session, server: Server, values: dict, thresholds: dict, new_incidents: list[int]) -> set:
+    """Critical-threshold alerts for cpu/mem/disk and the resulting server status (shared by Prometheus + agent)."""
+    crit_rules = set()
+    for metric, val in values.items():
+        key = metric.split("_")[0]
+        if val is not None and val >= thresholds[f"{key}_critical"]:
+            crit_rules.add(f"{key}_critical")
+            _, inc, new = incidents.raise_alert(
+                db, server=server, rule=f"{key}_critical", severity="critical",
+                title=f"{server.name}: {_LABEL[key]} at {val:.1f}%",
+                description=f"{_LABEL[key]} {val:.1f}% is above the critical threshold "
+                            f"{thresholds[f'{key}_critical']}%", metric={metric: round(val, 2)})
+            if new:
+                new_incidents.append(inc.id)
+    incidents.clear_alerts(db, server.id, {f"{k}_critical" for k in ("cpu", "mem", "disk")} - crit_rules)
+    server.status, server.status_reason = _status_from(values, thresholds, crit_rules)
+    return crit_rules
+
+
+def agent_health(db: Session, new_incidents: list[int]) -> int:
+    """Connection state of agent servers: pending setup, connected, or offline after a grace period."""
+    grace = int(settings_store.get(db, "agent_offline_after_s") or 300)
+    now = utcnow()
+    servers = db.scalars(select(Server).where(Server.source == "agent", Server.is_demo.is_(False))).all()
+    for s in servers:
+        if s.agent_status == "revoked":
+            s.status, s.status_reason = "unknown", "Agent token revoked - create a new token to reconnect"
+            continue
+        contacts = [_aware(t) for t in (s.last_heartbeat, s.last_report_at) if t]
+        if not contacts:
+            if s.agent_status != "auth_failed":
+                s.agent_status = "pending_setup"
+            s.status, s.status_reason = "unknown", ("Agent token rejected - check the server ID and token"
+                                                    if s.agent_status == "auth_failed" else
+                                                    "Waiting for the agent to connect")
+            continue
+        silent = (now - max(contacts)).total_seconds()
+        if silent > grace:
+            if s.agent_status != "offline":
+                db.add(InfraEvent(server_id=s.id, kind="status_change",
+                                  message=f"{s.agent_status or 'connected'} -> offline (no contact for {int(silent)} s)"))
+            s.agent_status = "offline"
+            s.status, s.status_reason = "offline", f"No contact from the agent for {int(silent // 60)} min"
+            _, inc, new = incidents.raise_alert(
+                db, server=s, rule="server_down", severity="critical", title=f"{s.name} stopped reporting",
+                description=f"The Vorzex agent has not contacted the platform for {int(silent // 60)} minutes. "
+                            "The server, its network or the agent service may be down.",
+                metric={"silent_s": int(silent)})
+            if new:
+                new_incidents.append(inc.id)
+    return len(servers)
 
 
 def _pct_used(total, avail):
@@ -200,6 +241,7 @@ def collector_loop(force: bool = False) -> None:
         if not due:
             _mark("collector", True, "no server due", (time.perf_counter() - started) * 1000)
             return
+        due = [s for s in due if s.source != "agent"]   # agents push their own reports
         real = [s for s in due if not s.is_demo and s.exporter_target]
         data: dict[str, dict[str, float]] = {}
         err = ""
@@ -286,19 +328,19 @@ def _alerts_for_sample(db: Session, server: Server, sample: MetricSample, anomal
         v = getattr(sample, metric)
         if v is not None and thresholds[f"{key}_warning"] <= v < thresholds[f"{key}_critical"]:
             active.add(f"{key}_warning")
-            incidents.raise_alert(db, server=server, rule=f"{key}_warning", severity="warning", important=False,
+            incidents.raise_alert(db, server=server, rule=f"{key}_warning", severity="medium", important=False,
                                   title=f"{server.name}: {_LABEL[key]} {v:.1f}%",
                                   description=f"Above warning threshold {thresholds[f'{key}_warning']}%",
                                   metric={metric: round(v, 2)})
     if sample.resp_ms is not None and sample.resp_ms >= thresholds["resp_ms_warning"]:
         active.add("resp_slow")
-        incidents.raise_alert(db, server=server, rule="resp_slow", severity="warning", important=False,
+        incidents.raise_alert(db, server=server, rule="resp_slow", severity="medium", important=False,
                               title=f"{server.name}: slow responses ({sample.resp_ms:.0f} ms)",
                               metric={"resp_ms": sample.resp_ms})
     incidents.clear_alerts(db, server.id, {"cpu_warning", "mem_warning", "disk_warning", "resp_slow"} - active)
     new_ids = []
     for a in anomalies:
-        sev = {"critical": "critical", "high": "warning", "medium": "warning", "low": "info"}[a.severity]
+        sev = {"critical": "critical", "high": "high", "medium": "medium", "low": "low"}[a.severity]
         _, inc, new = incidents.raise_alert(
             db, server=server, rule=f"anomaly_{a.metric}", severity=sev, anomaly_id=a.id,
             important=a.severity in ("critical", "high"),
@@ -346,7 +388,7 @@ def _trend_forecasts(db: Session, server: Server) -> None:
             db.add(p)
             db.flush()
             if risk == "high":
-                incidents.raise_alert(db, server=server, rule=f"forecast_{category}", severity="warning",
+                incidents.raise_alert(db, server=server, rule=f"forecast_{category}", severity="high",
                                       important=False, prediction_id=p.id,
                                       title=f"{server.name}: {category.replace('_', ' ')} risk",
                                       description=supporting["explanation"])

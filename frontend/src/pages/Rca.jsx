@@ -46,6 +46,7 @@ function Detail({ id }) {
             <div className="mt-2 flex flex-wrap items-center gap-2"><StatusBadge status={d.confidence} />{d.incident?.is_demo && <DemoBadge />}
               <Badge icon={BrainCircuit} tone={d.ml_used ? "info" : "neutral"}>{d.ml_used ? "ML supported" : "Rules & evidence only"}</Badge></div>
             <p className="mt-3 max-w-3xl text-sm text-muted">{d.summary}</p>
+            <Link to={`/diagnosis/${d.id}`} className="mt-2 inline-flex text-sm font-medium text-accent hover:underline">Open the plain-language AI diagnosis →</Link>
           </div>
           {isAdmin && (
             <div className="flex shrink-0 flex-wrap gap-2">
