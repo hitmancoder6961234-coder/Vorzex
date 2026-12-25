@@ -4,8 +4,9 @@ from fastapi import HTTPException, Query
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-RANGES = {"1h": timedelta(hours=1), "6h": timedelta(hours=6), "24h": timedelta(hours=24),
-          "7d": timedelta(days=7), "30d": timedelta(days=30)}
+RANGES = {"15m": timedelta(minutes=15), "1h": timedelta(hours=1), "3h": timedelta(hours=3), "6h": timedelta(hours=6),
+          "12h": timedelta(hours=12), "24h": timedelta(hours=24), "7d": timedelta(days=7), "30d": timedelta(days=30),
+          "90d": timedelta(days=90)}
 
 
 # never serialised, whatever the caller asks for

@@ -4,11 +4,11 @@ import { History } from "lucide-react";
 import { qs } from "../lib/api";
 import { useApi } from "../lib/hooks";
 import { fmtClock, titleCase } from "../lib/format";
-import TimeRange, { toParams } from "../components/TimeRange";
+import TimeRange, { toParams, useTimeRange } from "../components/TimeRange";
 import { Badge, Card, cx, DemoBadge, EmptyState, PageHeader, QueryState, Segmented, SeverityBadge } from "../components/ui";
 
 export default function Timeline() {
-  const [range, setRange] = useState({ range: "24h" });
+  const [range, setRange] = useTimeRange("24h");
   const [type, setType] = useState("");
   const q = useApi(["timeline", range], `/api/timeline${qs({ ...toParams(range), limit: 300 })}`, { refetchInterval: 30000 });
   const items = (q.data || []).filter((x) => !type || x.type === type);

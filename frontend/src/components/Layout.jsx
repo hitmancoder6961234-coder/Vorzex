@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
-  Activity, BarChart3, Download, Bell, BellRing, Boxes, BrainCircuit, ChevronsLeft, ChevronsRight, ClipboardList, Cpu, Database,
+  Activity, BarChart3, Download, Bell, BellRing, Boxes, BrainCircuit, ChevronsLeft, ChevronsRight, ClipboardList, Database,
   FileBarChart, FlaskConical, GaugeCircle, GitBranch, History, KeyRound, LayoutDashboard, Lightbulb, LogOut, Menu, Moon,
   Plug, ScanSearch, Search as SearchIcon, Server, Settings, ShieldAlert, Siren, Sparkles, Sun, TestTubeDiagonal,
   ShieldCheck, TrendingUp, UserRound, Users, Waypoints, X,
@@ -13,43 +13,49 @@ import { useInstallPrompt } from "../lib/pwa";
 import SearchPalette, { SearchTrigger } from "./SearchPalette";
 import { cx, IconButton, StatusDot, useLockScroll } from "./ui";
 
+/**
+ * Seven sections in the sidebar; each section's pages appear as tabs along the top of the page.
+ * `group` is the section name, `label` the full page name (search, phone title), `tab` the short tab text.
+ */
 export const NAV = [
-  { group: "Overview", items: [
-    { to: "/", label: "Dashboard", icon: LayoutDashboard, end: true },
-    { to: "/infrastructure", label: "Infrastructure Overview", icon: Boxes },
-    { to: "/monitoring", label: "Live Monitoring", icon: Activity },
+  { group: "Overview", icon: LayoutDashboard, items: [
+    { to: "/", label: "Dashboard", tab: "Dashboard", icon: LayoutDashboard, end: true },
+    { to: "/monitoring", label: "Live Monitoring", tab: "Live monitoring", icon: Activity },
   ] },
-  { group: "Intelligence", items: [
-    { to: "/diagnosis", label: "AI Diagnosis", icon: Sparkles },
-    { to: "/anomalies", label: "Anomaly Detection", icon: ScanSearch },
-    { to: "/predictions", label: "Failure Prediction", icon: TrendingUp },
-    { to: "/rca", label: "Root Cause Analysis", icon: GitBranch },
-    { to: "/dependencies", label: "Service Dependencies", icon: Waypoints },
-    { to: "/recommendations", label: "Recommendations", icon: Lightbulb },
+  { group: "Servers", icon: Server, items: [
+    { to: "/servers", label: "Server Management", tab: "Servers", icon: Server },
+    { to: "/infrastructure", label: "Infrastructure Overview", tab: "Infrastructure", icon: Boxes },
+    { to: "/dependencies", label: "Service Dependencies", tab: "Dependencies", icon: Waypoints },
   ] },
-  { group: "Operations", items: [
-    { to: "/incidents", label: "Alerts & Incidents", icon: Siren },
-    { to: "/timeline", label: "Incident Timeline", icon: History },
-    { to: "/servers", label: "Server Management", icon: Server },
-    { to: "/notifications", label: "Notifications", icon: Bell },
+  { group: "Alerts", icon: Siren, items: [
+    { to: "/incidents", label: "Alerts & Incidents", tab: "Alerts & incidents", icon: Siren, also: ["/alerts"] },
+    { to: "/timeline", label: "Incident Timeline", tab: "Timeline", icon: History },
+    { to: "/notifications", label: "Notifications", tab: "Notifications", icon: Bell },
   ] },
-  { group: "AI Management", items: [
-    { to: "/ml/api", label: "AI Model API", icon: Plug },
-    { to: "/ml/models", label: "Model Management", icon: BrainCircuit },
-    { to: "/ml/testing", label: "API Testing", icon: TestTubeDiagonal },
-    { to: "/ml/evaluation", label: "Model Evaluation", icon: FlaskConical },
+  { group: "AI Diagnosis", icon: Sparkles, items: [
+    { to: "/diagnosis", label: "AI Diagnosis", tab: "Diagnosis", icon: Sparkles },
+    { to: "/rca", label: "Root Cause Analysis", tab: "Root cause", icon: GitBranch },
+    { to: "/anomalies", label: "Anomaly Detection", tab: "Anomalies", icon: ScanSearch },
+    { to: "/predictions", label: "Failure Prediction", tab: "Predictions", icon: TrendingUp },
+    { to: "/recommendations", label: "Recommendations", tab: "Recommendations", icon: Lightbulb },
   ] },
-  { group: "Analytics", items: [
-    { to: "/analytics", label: "Historical Analytics", icon: BarChart3 },
-    { to: "/reports", label: "Performance Reports", icon: FileBarChart },
+  { group: "Analytics", icon: BarChart3, items: [
+    { to: "/analytics", label: "Historical Analytics", tab: "History", icon: BarChart3 },
+    { to: "/reports", label: "Performance Reports", tab: "Reports", icon: FileBarChart },
   ] },
-  { group: "System", items: [
-    { to: "/profile", label: "My Profile", icon: UserRound },
-    { to: "/admins", label: "Administrators", icon: ShieldCheck, ownerOnly: true },
-    { to: "/users", label: "User Management", icon: Users },
-    { to: "/audit", label: "Audit Logs", icon: ClipboardList, perm: "audit" },
-    { to: "/data", label: "Data Management", icon: Database },
-    { to: "/settings", label: "Settings", icon: Settings },
+  { group: "AI Models", icon: BrainCircuit, secondary: true, items: [
+    { to: "/ml/models", label: "Model Management", tab: "Models", icon: BrainCircuit },
+    { to: "/ml/api", label: "AI Model API", tab: "Connection", icon: Plug },
+    { to: "/ml/testing", label: "API Testing", tab: "Testing", icon: TestTubeDiagonal },
+    { to: "/ml/evaluation", label: "Model Evaluation", tab: "Evaluation", icon: FlaskConical },
+  ] },
+  { group: "Settings", icon: Settings, secondary: true, items: [
+    { to: "/settings", label: "Settings", tab: "General", icon: Settings },
+    { to: "/profile", label: "My Profile", tab: "My profile", icon: UserRound },
+    { to: "/admins", label: "Administrators", tab: "Administrators", icon: ShieldCheck, ownerOnly: true },
+    { to: "/users", label: "User Management", tab: "Users", icon: Users },
+    { to: "/audit", label: "Audit Logs", tab: "Audit log", icon: ClipboardList, perm: "audit" },
+    { to: "/data", label: "Data Management", tab: "Data", icon: Database },
   ] },
 ];
 const ALL = NAV.flatMap((g) => g.items);
@@ -70,36 +76,75 @@ function Logo({ collapsed }) {
 
 const visible = (it, user) => (!it.ownerOnly || user?.role === "owner")
   && (!it.perm || user?.role === "owner" || (user?.role === "admin" && (user.permissions || []).includes(it.perm)));
+const matches = (it, path) => (it.end ? path === it.to
+  : [it.to, ...(it.also || [])].some((p) => path === p || path.startsWith(`${p}/`)));
+export const sectionOf = (path) => NAV.find((g) => g.items.some((it) => matches(it, path)));
+
+function SectionLink({ g, collapsed, onNavigate, count, user, path }) {
+  const items = g.items.filter((it) => visible(it, user));
+  if (!items.length) return null;
+  const active = items.some((it) => matches(it, path));
+  return (
+    <li>
+      <Link to={items[0].to} onClick={onNavigate} title={collapsed ? g.group : undefined} aria-current={active ? "page" : undefined}
+        className={cx("group relative flex items-center gap-3 rounded-lg px-2.5 py-2 text-nav font-medium transition",
+          collapsed && "justify-center px-0",
+          active ? "bg-accent-soft text-accent" : "text-muted hover:bg-surface-3 hover:text-fg")}>
+        <g.icon className="size-[18px] shrink-0" aria-hidden />
+        {!collapsed && <span className="truncate">{g.group}</span>}
+        {count > 0 && (collapsed
+          ? <span className="absolute right-1.5 top-1 size-2 rounded-full bg-crit ring-2 ring-surface" aria-label={`${count} open`} />
+          : <span className="ml-auto rounded-full bg-crit px-1.5 text-2xs font-semibold tabular text-white">{count}</span>)}
+      </Link>
+    </li>
+  );
+}
 
 function NavList({ collapsed, onNavigate, counts }) {
   const { user } = useAuth();
+  const { pathname } = useLocation();
+  const props = { collapsed, onNavigate, user, path: pathname };
   return (
-    <nav className="scroll-thin flex-1 space-y-5 overflow-y-auto overscroll-contain px-3 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-2" aria-label="Main">
-      {NAV.map((g) => (
-        <div key={g.group}>
-          {collapsed ? <div className="mx-2 mb-2 h-px bg-line" /> : (
-            <p className="mb-1.5 px-2.5 text-2xs font-semibold uppercase tracking-[0.08em] text-faint">{g.group}</p>
-          )}
-          <ul className="space-y-0.5">
-            {g.items.filter((it) => visible(it, user)).map((it) => (
-              <li key={it.to}>
-                <NavLink to={it.to} end={it.end} onClick={onNavigate} title={collapsed ? it.label : undefined}
-                  className={({ isActive }) => cx(
-                    "group flex items-center gap-2.5 rounded-lg px-2.5 py-[7px] text-nav font-medium transition",
-                    collapsed && "justify-center px-0",
-                    isActive ? "bg-accent-soft text-accent" : "text-muted hover:bg-surface-3 hover:text-fg")}>
-                  <it.icon className="size-[17px] shrink-0" aria-hidden />
-                  {!collapsed && <span className="truncate">{it.label}</span>}
-                  {!collapsed && counts[it.to] > 0 && (
-                    <span className="ml-auto rounded-full bg-crit px-1.5 text-2xs font-semibold tabular text-white">{counts[it.to]}</span>
-                  )}
-                </NavLink>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ))}
+    <nav className="scroll-thin flex flex-1 flex-col overflow-y-auto overscroll-contain px-3 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3" aria-label="Main">
+      <ul className="space-y-1">
+        {NAV.filter((g) => !g.secondary).map((g) => <SectionLink key={g.group} g={g} count={counts[g.group]} {...props} />)}
+      </ul>
+      <div className="mt-6">
+        {collapsed ? <div className="mx-2 mb-2 h-px bg-line" /> : (
+          <p className="mb-1.5 px-2.5 text-2xs font-semibold uppercase tracking-[0.08em] text-faint">Manage</p>
+        )}
+        <ul className="space-y-1">
+          {NAV.filter((g) => g.secondary).map((g) => <SectionLink key={g.group} g={g} count={counts[g.group]} {...props} />)}
+        </ul>
+      </div>
     </nav>
+  );
+}
+
+/** The current section's pages as tabs (hidden when a section has only one page the user can open). */
+function SectionTabs({ counts }) {
+  const { user } = useAuth();
+  const { pathname } = useLocation();
+  const g = sectionOf(pathname);
+  const items = g ? g.items.filter((it) => visible(it, user)) : [];
+  if (items.length < 2) return null;
+  return (
+    <div className="sticky top-14 z-10 -mx-3 mb-4 border-b border-line bg-bg/85 px-3 backdrop-blur-md sm:top-16 sm:-mx-6 sm:mb-6 sm:px-6">
+      <nav aria-label={`${g.group} pages`} className="scroll-thin -mb-px flex gap-1 overflow-x-auto">
+        {items.map((it) => {
+          const active = matches(it, pathname);
+          return (
+            <Link key={it.to} to={it.to} aria-current={active ? "page" : undefined}
+              className={cx("relative flex items-center gap-1.5 whitespace-nowrap px-3 py-2.5 text-sm font-medium transition",
+                active ? "text-fg" : "text-muted hover:text-fg")}>
+              {it.tab}
+              {counts[it.to] > 0 && <span className="rounded-full bg-crit px-1.5 text-2xs font-semibold tabular text-white">{counts[it.to]}</span>}
+              {active && <span className="absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-accent" />}
+            </Link>
+          );
+        })}
+      </nav>
+    </div>
   );
 }
 
@@ -174,11 +219,12 @@ export default function Layout() {
   const notif = useApi("notif-count", "/api/notifications?unread=true&size=1", { refetchInterval: 30000 });
   const dash = useApi(["dashboard-badge"], "/api/dashboard?range=1h", { refetchInterval: 60000 });
   const unread = notif.data?.unread || 0;
-  const counts = { "/notifications": unread, "/incidents": dash.data?.cards?.open_incidents || 0 };
+  const openIncidents = dash.data?.cards?.open_incidents || 0;
+  const counts = { "/notifications": unread, "/incidents": openIncidents, Alerts: openIncidents };
 
   useEffect(() => { localStorage.setItem("vorzex-nav", collapsed ? "collapsed" : "expanded"); }, [collapsed]);
   useEffect(() => { setDrawer(false); window.scrollTo(0, 0); }, [loc.pathname]);
-  const current = ALL.find((i) => (i.end ? loc.pathname === i.to : loc.pathname.startsWith(i.to)));
+  const current = ALL.find((i) => matches(i, loc.pathname));
 
   return (
     <div className="min-h-full">
@@ -224,7 +270,7 @@ export default function Layout() {
         <header className="sticky top-0 z-20 flex h-14 items-center gap-2 border-b border-line bg-bg/85 px-3 backdrop-blur-md sm:h-16 sm:px-6">
           <IconButton label="Open menu" icon={Menu} onClick={() => setDrawer(true)} className="lg:hidden" />
           <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-semibold text-fg lg:hidden">{current?.label || "Vorzex"}</p>
+            <p className="truncate text-sm font-semibold text-fg lg:hidden">{sectionOf(loc.pathname)?.group || current?.label || "Vorzex"}</p>
             <div className="hidden lg:block"><SearchTrigger wide /></div>
           </div>
           <div className="lg:hidden"><SearchTrigger /></div>
@@ -246,6 +292,7 @@ export default function Layout() {
         )}
 
         <main className="mx-auto w-full max-w-[1600px] overflow-x-clip px-3 pb-24 pt-4 sm:px-6 sm:pt-6 lg:pb-10">
+          <SectionTabs counts={counts} />
           <Outlet />
           <SearchPalette nav={NAV} />
         </main>
@@ -254,17 +301,17 @@ export default function Layout() {
       {/* mobile bottom bar */}
       <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden" aria-label="Quick">
         {[
-          { to: "/", label: "Home", icon: LayoutDashboard, end: true },
-          { to: "/monitoring", label: "Monitor", icon: Activity },
-          { to: "/incidents", label: "Incidents", icon: Siren, count: counts["/incidents"] },
-          { to: "/servers", label: "Servers", icon: Cpu },
+          { to: "/", label: "Home", icon: LayoutDashboard, section: "Overview" },
+          { to: "/servers", label: "Servers", icon: Server, section: "Servers" },
+          { to: "/incidents", label: "Alerts", icon: Siren, section: "Alerts", count: counts.Alerts },
+          { to: "/diagnosis", label: "Diagnosis", icon: Sparkles, section: "AI Diagnosis" },
         ].map((it) => (
-          <NavLink key={it.to} to={it.to} end={it.end}
-            className={({ isActive }) => cx("relative flex flex-col items-center gap-0.5 py-2 text-2xs font-medium", isActive ? "text-accent" : "text-muted")}>
+          <Link key={it.to} to={it.to} aria-current={sectionOf(loc.pathname)?.group === it.section ? "page" : undefined}
+            className={cx("relative flex flex-col items-center gap-0.5 py-2 text-2xs font-medium", sectionOf(loc.pathname)?.group === it.section ? "text-accent" : "text-muted")}>
             <it.icon className="size-5" aria-hidden />
             {it.label}
             {it.count > 0 && <span className="absolute right-[22%] top-1 min-w-4 rounded-full bg-crit px-1 text-center text-[9.5px] font-semibold leading-4 text-white">{it.count}</span>}
-          </NavLink>
+          </Link>
         ))}
         <button type="button" onClick={() => setDrawer(true)} className="flex flex-col items-center gap-0.5 py-2 text-2xs font-medium text-muted">
           <GaugeCircle className="size-5" aria-hidden />More

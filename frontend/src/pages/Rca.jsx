@@ -8,7 +8,7 @@ import { api, qs } from "../lib/api";
 import { useAction, useApi } from "../lib/hooks";
 import { useAuth } from "../lib/auth";
 import { fmtTime } from "../lib/format";
-import TimeRange, { toParams } from "../components/TimeRange";
+import TimeRange, { toParams, useTimeRange } from "../components/TimeRange";
 import {
   Badge, Button, Card, CardHeader, CodeBlock, ConfirmDialog, cx, DemoBadge, EmptyState, ErrorState, LoadingBlock,
   PageHeader, Pagination, Segmented, StatusBadge,
@@ -159,7 +159,7 @@ function Detail({ id }) {
 export default function Rca() {
   const { id } = useParams();
   const nav = useNavigate();
-  const [range, setRange] = useState({ range: "7d" });
+  const [range, setRange] = useTimeRange("7d");
   const [conf, setConf] = useState("");
   const [page, setPage] = useState(1);
   const q = useApi(["investigations", range, conf, page], `/api/investigations${qs({ ...toParams(range), confidence: conf, page, size: 15 })}`);
@@ -190,7 +190,7 @@ export default function Rca() {
   return (
     <>
       <PageHeader title="Root Cause Analysis" description="Hybrid, evidence-based investigation: rules, metric correlation, logs, events, dependencies and (when available) ML classification."
-        actions={!id && <TimeRange value={range} onChange={setRange} options={[{ value: "24h", label: "24h" }, { value: "7d", label: "7d" }]} />} />
+        actions={!id && <TimeRange value={range} onChange={setRange} />} />
       {!id && (
         <Card className="mb-4 overflow-hidden">
           <div className="grid divide-y divide-line sm:grid-cols-4 sm:divide-x sm:divide-y-0">

@@ -1,13 +1,12 @@
-import { useState } from "react";
 import { Download, Printer } from "lucide-react";
 import { qs } from "../lib/api";
 import { useApi } from "../lib/hooks";
 import { fmtMs, fmtPct, fmtTime } from "../lib/format";
-import TimeRange, { toParams } from "../components/TimeRange";
+import TimeRange, { toParams, useTimeRange } from "../components/TimeRange";
 import { Button, Card, DemoBadge, EmptyState, PageHeader, QueryState, StatusBadge } from "../components/ui";
 
 export default function Reports() {
-  const [range, setRange] = useState({ range: "7d" });
+  const [range, setRange] = useTimeRange("7d");
   const q = useApi(["report", range], `/api/analytics/report${qs(toParams(range))}`);
   const cols = [["cpu_avg", "CPU avg", fmtPct], ["cpu_p95", "CPU p95", fmtPct], ["mem_avg", "Mem avg", fmtPct], ["mem_max", "Mem max", fmtPct],
     ["disk_last", "Disk", fmtPct], ["resp_ms_avg", "Resp avg", fmtMs], ["resp_ms_p95", "Resp p95", fmtMs], ["err_rate_avg", "Errors", (v) => fmtPct(v, 2)],
@@ -16,7 +15,7 @@ export default function Reports() {
     <>
       <PageHeader title="Performance Reports" description="Per-server performance summary for a period. Download as CSV or print / save as PDF."
         actions={<>
-          <TimeRange value={range} onChange={setRange} options={[{ value: "24h", label: "24h" }, { value: "7d", label: "7d" }, { value: "30d", label: "30d" }]} />
+          <TimeRange value={range} onChange={setRange} />
           <a href={`/api/analytics/report.csv${qs(toParams(range))}`}><Button icon={Download}>CSV</Button></a>
           <Button icon={Printer} onClick={() => window.print()}>Print</Button>
         </>} />

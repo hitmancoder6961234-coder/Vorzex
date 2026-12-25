@@ -4,11 +4,11 @@ import { qs } from "../lib/api";
 import { useApi } from "../lib/hooks";
 import { fmtTime, titleCase } from "../lib/format";
 import DataTable from "../components/DataTable";
-import TimeRange, { toParams } from "../components/TimeRange";
+import TimeRange, { toParams, useTimeRange } from "../components/TimeRange";
 import { Badge, Card, CodeBlock, Drawer, EmptyState, PageHeader, Pagination, QueryState, SearchInput, Select, useDebounced } from "../components/ui";
 
 export default function Audit() {
-  const [range, setRange] = useState({ range: "7d" });
+  const [range, setRange] = useTimeRange("7d");
   const [action, setAction] = useState("");
   const [user, setUser] = useState("");
   const [page, setPage] = useState(1);
@@ -18,7 +18,7 @@ export default function Audit() {
   return (
     <>
       <PageHeader title="Audit Logs" description="Important administrator actions: logins, server and monitoring changes, incident actions, model and API configuration."
-        actions={<TimeRange value={range} onChange={(r) => { setRange(r); setPage(1); }} options={[{ value: "24h", label: "24h" }, { value: "7d", label: "7d" }, { value: "30d", label: "30d" }]} />} />
+        actions={<TimeRange value={range} onChange={(r) => { setRange(r); setPage(1); }} />} />
       <Card>
         <div className="flex flex-col gap-2 border-b border-line p-3 sm:flex-row sm:px-5">
           <Select aria-label="Action" className="sm:w-64" value={action} onChange={(e) => { setAction(e.target.value); setPage(1); }} options={[{ value: "", label: "All actions" }, ...(q.data?.actions || []).map((a) => ({ value: a, label: titleCase(a) }))]} />

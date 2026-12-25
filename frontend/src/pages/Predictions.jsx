@@ -4,13 +4,13 @@ import { api, qs } from "../lib/api";
 import { useAction, useApi } from "../lib/hooks";
 import { useAuth } from "../lib/auth";
 import { fmtMinutes, fmtTime, titleCase } from "../lib/format";
-import TimeRange, { toParams } from "../components/TimeRange";
+import TimeRange, { toParams, useTimeRange } from "../components/TimeRange";
 import {
   Badge, Button, Callout, Card, DemoBadge, EmptyState, PageHeader, Pagination, QueryState, Segmented, Select, StatusBadge,
 } from "../components/ui";
 
 export default function Predictions() {
-  const [range, setRange] = useState({ range: "7d" });
+  const [range, setRange] = useTimeRange("7d");
   const [f, setF] = useState({ risk: "", method: "", status: "active" });
   const [page, setPage] = useState(1);
   const { can } = useAuth();
@@ -22,7 +22,7 @@ export default function Predictions() {
   return (
     <>
       <PageHeader title="Failure Prediction" description="Estimated risk of future problems. Predictions describe risk, never certainty."
-        actions={<TimeRange value={range} onChange={setRange} options={[{ value: "24h", label: "24h" }, { value: "7d", label: "7d" }]} />} />
+        actions={<TimeRange value={range} onChange={setRange} />} />
 
       <div className="mb-4 grid gap-4 lg:grid-cols-[1.3fr_1fr]">
         <Card className="overflow-hidden">

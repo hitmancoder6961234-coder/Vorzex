@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   Activity, ArrowRight, BrainCircuit, CheckCircle2, Cpu, FlaskConical, GitBranch, HardDrive, Lightbulb, MemoryStick,
@@ -9,7 +9,7 @@ import { useAction, useApi } from "../lib/hooks";
 import { useAuth } from "../lib/auth";
 import { fmtMs, fmtPct, fmtRate, fmtTime, metricLabel, timeAgo, titleCase } from "../lib/format";
 import { mergeSeries, TimeSeriesCard } from "../components/charts";
-import TimeRange, { toParams } from "../components/TimeRange";
+import TimeRange, { toParams, useTimeRange } from "../components/TimeRange";
 import {
   Badge, Button, Callout, Card, CardHeader, DemoBadge, EmptyState, ErrorState, LoadingBlock, Meter, PageHeader,
   SeverityBadge, StatCard, StatusBadge, StatusDot,
@@ -31,7 +31,7 @@ function ListCard({ title, icon, to, items, empty, render, loading }) {
 }
 
 export default function Dashboard() {
-  const [range, setRange] = useState({ range: "24h" });
+  const [range, setRange] = useTimeRange("24h");
   const nav = useNavigate();
   const { can } = useAuth();
   const isAdmin = can("servers"); // owner, or an administrator the owner granted "servers"

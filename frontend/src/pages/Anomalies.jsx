@@ -6,14 +6,14 @@ import { useAction, useApi } from "../lib/hooks";
 import { useAuth } from "../lib/auth";
 import { fmtNum, fmtTime, metricFmt, metricLabel } from "../lib/format";
 import DataTable from "../components/DataTable";
-import TimeRange, { toParams } from "../components/TimeRange";
+import TimeRange, { toParams, useTimeRange } from "../components/TimeRange";
 import {
   Badge, Button, Callout, Card, CodeBlock, DemoBadge, Drawer, EmptyState, KeyValue, PageHeader, Pagination, QueryState,
   Select, StatusBadge,
 } from "../components/ui";
 
 export default function Anomalies() {
-  const [range, setRange] = useState({ range: "24h" });
+  const [range, setRange] = useTimeRange("24h");
   const [f, setF] = useState({ severity: "", status: "", method: "", server_id: "" });
   const [page, setPage] = useState(1);
   const [sel, setSel] = useState(null);

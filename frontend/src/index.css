@@ -180,3 +180,9 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; -webkit-tap-highl
 .vz-slide { animation: vz-slide .2s cubic-bezier(.2,.8,.2,1); }
 /* never let the page get wider than the phone (that is what makes mobile browsers zoom out) */
 html, body { max-width: 100%; overflow-x: clip; }
+
+/* time range picker */
+.tr-in { height: 2.25rem; min-width: 0; border-radius: 0.5rem; border: 1px solid var(--line-strong); background: var(--surface); padding: 0 0.625rem; font-size: 0.875rem; color: var(--fg); color-scheme: inherit; }
+.tr-in:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent); }
+@keyframes vz-sheet { from { transform: translateY(100%); } to { transform: none; } }
+.vz-sheet { animation: vz-sheet .22s cubic-bezier(.2,.8,.2,1); }

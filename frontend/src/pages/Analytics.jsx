@@ -4,13 +4,13 @@ import { qs } from "../lib/api";
 import { useApi } from "../lib/hooks";
 import { fmtMinutes, metricFmt, metricLabel, titleCase } from "../lib/format";
 import { BarCard, mergeSeries, TimeSeriesCard } from "../components/charts";
-import TimeRange, { toParams } from "../components/TimeRange";
+import TimeRange, { toParams, useTimeRange } from "../components/TimeRange";
 import { Button, Card, CardHeader, DemoBadge, PageHeader, Select, StatCard } from "../components/ui";
 
 const METRIC_OPTS = ["cpu_pct", "mem_pct", "disk_pct", "net_in_bps", "net_out_bps", "resp_ms", "err_rate", "load1", "swap_pct", "tcp_conns"];
 
 export default function Analytics() {
-  const [range, setRange] = useState({ range: "7d" });
+  const [range, setRange] = useTimeRange("7d");
   const [metric, setMetric] = useState("cpu_pct");
   const [server, setServer] = useState("");
   const [severity, setSeverity] = useState("");
@@ -24,7 +24,7 @@ export default function Analytics() {
   const anyDemo = hist.data?.series.some((s) => s.is_demo);
   return (
     <>
-      <PageHeader title="Historical Analytics" description="Infrastructure behaviour over time: trends, server comparison and event frequency." actions={<TimeRange value={range} onChange={setRange} options={[{ value: "24h", label: "24h" }, { value: "7d", label: "7d" }, { value: "30d", label: "30d" }]} />} />
+      <PageHeader title="Historical Analytics" description="Infrastructure behaviour over time: trends, server comparison and event frequency." actions={<TimeRange value={range} onChange={setRange} />} />
       <Card className="mb-4 grid grid-cols-1 gap-2 p-3 sm:grid-cols-3 sm:p-4">
         <Select aria-label="Metric" value={metric} onChange={(e) => setMetric(e.target.value)} options={METRIC_OPTS.map((m) => ({ value: m, label: metricLabel(m) }))} />
         <Select aria-label="Server" value={server} onChange={(e) => setServer(e.target.value)} options={[{ value: "", label: "All servers (compare)" }, ...(servers.data || []).map((s) => ({ value: s.id, label: s.name }))]} />

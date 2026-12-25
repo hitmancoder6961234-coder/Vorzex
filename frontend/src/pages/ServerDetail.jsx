@@ -9,7 +9,7 @@ import ServerForm from "../components/ServerForm";
 import { AgentPanel, ProcessesCard } from "../components/AgentPanel";
 import ServiceForm from "../components/ServiceForm";
 import ServerMetrics, { LatestSummary } from "../components/ServerMetrics";
-import TimeRange, { toParams } from "../components/TimeRange";
+import TimeRange, { toParams, useTimeRange } from "../components/TimeRange";
 import {
   Badge, Button, Card, CardHeader, ConfirmDialog, DemoBadge, EmptyState, ErrorState, KeyValue, LoadingBlock, PageHeader,
   StatusBadge, StatusDot, Tabs,
@@ -22,7 +22,7 @@ export default function ServerDetail() {
   const isAdmin = can("servers"); // owner, or an administrator the owner granted "servers"
   const nav = useNavigate();
   const [tabState, setTab] = useState(null);
-  const [range, setRange] = useState({ range: "24h" });
+  const [range, setRange] = useTimeRange("24h");
   const [edit, setEdit] = useState(false);
   const [svc, setSvc] = useState(false);
   const [del, setDel] = useState(false);

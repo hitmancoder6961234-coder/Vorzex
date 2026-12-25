@@ -1,17 +1,17 @@
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Radio, Settings2 } from "lucide-react";
 import { useApi } from "../lib/hooks";
 import { timeAgo } from "../lib/format";
 import ServerMetrics, { LatestSummary } from "../components/ServerMetrics";
-import TimeRange from "../components/TimeRange";
+import TimeRange, { useTimeRange } from "../components/TimeRange";
 import { Badge, Callout, Card, DemoBadge, EmptyState, LoadingBlock, PageHeader, Select, StatusBadge } from "../components/ui";
 
 export default function Monitoring() {
   const [params, setParams] = useSearchParams();
   const servers = useApi("servers", "/api/servers", { refetchInterval: 30000 });
   const settings = useApi("settings", "/api/settings");
-  const [range, setRange] = useState({ range: "6h" });
+  const [range, setRange] = useTimeRange("6h");
   const id = Number(params.get("server")) || servers.data?.[0]?.id;
   const server = servers.data?.find((s) => s.id === id);
   useEffect(() => { if (!params.get("server") && servers.data?.[0]) setParams({ server: servers.data[0].id }, { replace: true }); }, [servers.data, params, setParams]);
