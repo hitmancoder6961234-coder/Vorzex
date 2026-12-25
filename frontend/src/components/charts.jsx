@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { createContext, useContext, useMemo, useRef, useState } from "react";
 import {
   Area, AreaChart, Bar, BarChart, CartesianGrid, Line, LineChart, ReferenceArea, ReferenceDot, ReferenceLine,
   ResponsiveContainer, Tooltip, XAxis, YAxis,
@@ -6,6 +6,57 @@ import {
 import { LineChart as LineIcon, Table2 } from "lucide-react";
 import { usePhone } from "../lib/hooks";
 import { Card, CardHeader, cx, DemoBadge, EmptyState, IconButton, Skeleton } from "./ui";
+
+/**
+ * Charts inside a <ChartGroup> share one behaviour:
+ *  - onZoom(startMs, endMs): dragging across any chart selects that period (desktop),
+ *  - events: [{ t(ms), severity, label }] drawn as markers (alerts) on every chart,
+ *  - syncId: hovering one chart shows the same moment on all of them.
+ */
+const ChartCtx = createContext({});
+export function ChartGroup({ onZoom, events, syncId, children }) {
+  const value = useMemo(() => ({ onZoom, events, syncId }), [onZoom, events, syncId]);
+  return <ChartCtx.Provider value={value}>{children}</ChartCtx.Provider>;
+}
+const SEV_COLOR = { critical: "var(--crit)", high: "var(--serious)", medium: "var(--warn)", warning: "var(--warn)", low: "var(--faint)", info: "var(--faint)" };
+const SEV_RANK = { critical: 0, high: 1, medium: 2, warning: 2, low: 3, info: 4 };
+
+/** Alerts as chart markers: within the visible span, at most ~40, the most severe kept when they crowd together. */
+function visibleEvents(events, rows) {
+  if (!events?.length || rows.length < 2) return [];
+  const t0 = rows[0].t, t1 = rows[rows.length - 1].t;
+  const slot = Math.max((t1 - t0) / 60, 1);
+  const bySlot = new Map();
+  const edge = Math.max(slot * 2, 5 * 60000); // an alert just past either end (common when data stops) is pinned to that edge
+  for (const raw of events) {
+    if (raw.t < t0 - edge || raw.t > t1 + edge) continue;
+    const e = { ...raw, t: Math.min(Math.max(raw.t, t0), t1) };
+    const k = Math.floor((e.t - t0) / slot);
+    const cur = bySlot.get(k);
+    if (!cur) bySlot.set(k, { ...e, count: 1, labels: [e.label] });
+    else {
+      cur.count += 1;
+      cur.labels.push(e.label);
+      if ((SEV_RANK[e.severity] ?? 5) < (SEV_RANK[cur.severity] ?? 5)) Object.assign(cur, { severity: e.severity, t: e.t });
+    }
+  }
+  return [...bySlot.values()].slice(0, 40);
+}
+
+/** Synchronised hover: snap to this chart's closest point in time (charts on a page may differ slightly). */
+function nearestTick(ticks, data) {
+  const v = Number(data?.activeLabel);
+  if (!ticks?.length || Number.isNaN(v)) return -1;
+  let best = 0;
+  for (let i = 1; i < ticks.length; i += 1) if (Math.abs(ticks[i].value - v) < Math.abs(ticks[best].value - v)) best = i;
+  return best;
+}
+
+function EventFlag({ viewBox, color }) {
+  if (!viewBox) return null;
+  const { x, y } = viewBox;
+  return <path d={`M${x - 4.5},${y} L${x + 4.5},${y} L${x},${y + 6} Z`} fill={color} stroke="var(--surface)" strokeWidth={1} />;
+}
 
 // Categorical slots in fixed order (validated palette; colour follows the entity, never its rank).
 export const SERIES = Array.from({ length: 8 }, (_, i) => `var(--series-${i + 1})`);
@@ -37,9 +88,10 @@ export function mergeSeries(list, field) {
   return [...rows.values()].sort((a, b) => a.t - b.t);
 }
 
-function ChartTooltip({ active, payload, label, format, series }) {
+function ChartTooltip({ active, payload, label, format, series, events, near, zoomable }) {
   if (!active || !payload?.length) return null;
   const byKey = Object.fromEntries(payload.map((p) => [p.dataKey, p.value]));
+  const close = (events || []).filter((e) => Math.abs(e.t - label) <= near);
   return (
     <div className="min-w-44 rounded-lg border border-line-strong bg-surface px-3 py-2 text-xs shadow-xl">
       <p className="mb-1.5 font-medium text-muted">{new Date(label).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}</p>
@@ -54,6 +106,20 @@ function ChartTooltip({ active, payload, label, format, series }) {
           </li>
         ))}
       </ul>
+      {close.length > 0 && (
+        <ul className="mt-2 space-y-1 border-t border-line pt-1.5">
+          {close.slice(0, 3).map((e) => e.labels.slice(0, 3).map((l) => (
+            <li key={`${e.t}-${l}`} className="flex items-start gap-1.5 text-fg">
+              <span className="mt-1 size-2 shrink-0 rounded-full" style={{ background: SEV_COLOR[e.severity] || "var(--faint)" }} />
+              <span className="line-clamp-2">{l}</span>
+            </li>
+          )))}
+          {close.reduce((n, e) => n + e.labels.length, 0) > close.slice(0, 3).reduce((n, e) => n + Math.min(e.labels.length, 3), 0) && (
+            <li className="pl-3.5 text-muted">+{close.reduce((n, e) => n + e.labels.length, 0) - close.slice(0, 3).reduce((n, e) => n + Math.min(e.labels.length, 3), 0)} more</li>
+          )}
+        </ul>
+      )}
+      {zoomable && <p className="mt-1.5 text-2xs text-faint">Drag across the chart to zoom</p>}
     </div>
   );
 }
@@ -98,10 +164,30 @@ function DataTableView({ rows, series, format }) {
  */
 export function TimeSeriesCard({
   title, subtitle, rows, series, format = (v) => v, height = 220, area = false, loading, yMax, thresholds = [],
-  markers = [], demo, emptyText = "No samples in this time range", icon, className, action,
+  markers = [], demo, emptyText = "No samples in this time range", icon, className, action, events: ownEvents, onZoom: ownZoom,
 }) {
+  const ctx = useContext(ChartCtx);
+  const onZoom = ownZoom ?? ctx.onZoom;
   const [table, setTable] = useState(false);
+  const [drag, setDrag] = useState(null); // { a, b } while selecting
+  const dragging = useRef(false);
   const phone = usePhone();
+  const zoomable = !!onZoom && !phone;
+  const flags = useMemo(() => visibleEvents(ownEvents ?? ctx.events, rows), [ownEvents, ctx.events, rows]);
+  const near = rows.length > 1 ? Math.max((rows[rows.length - 1].t - rows[0].t) / 80, 60000) : 60000;
+  const zoomHandlers = zoomable ? {
+    onMouseDown: (e) => { const t = Number(e?.activeLabel); if (!Number.isNaN(t) && e?.activeLabel != null) { dragging.current = true; setDrag({ a: t, b: t }); } },
+    onMouseMove: (e) => { const t = Number(e?.activeLabel); if (dragging.current && e?.activeLabel != null && !Number.isNaN(t)) setDrag((d) => (d ? { ...d, b: t } : d)); },
+    onMouseUp: () => {
+      if (dragging.current && drag) {
+        const s = Math.min(drag.a, drag.b), en = Math.max(drag.a, drag.b);
+        if (en - s >= 120000) onZoom(s, en);
+      }
+      dragging.current = false;
+      setDrag(null);
+    },
+    onMouseLeave: () => { dragging.current = false; setDrag(null); },
+  } : {};
   const colored = series.map((s, i) => ({ ...s, color: s.color || SERIES[i % SERIES.length] }));
   const span = rows.length > 1 ? rows[rows.length - 1].t - rows[0].t : 0;
   const latest = rows.length && series.length === 1 ? rows[rows.length - 1][series[0].key] : undefined;
@@ -123,7 +209,8 @@ export function TimeSeriesCard({
           : (
             <div style={{ height }} className="pr-3">
               <ResponsiveContainer width="100%" height="100%">
-                <Chart data={rows} margin={{ top: 6, right: phone ? 18 : 6, bottom: 0, left: 0 }}>
+                <Chart data={rows} margin={{ top: 10, right: phone ? 18 : 6, bottom: 0, left: 0 }} syncId={ctx.syncId} syncMethod={nearestTick}
+                  className={zoomable ? "cursor-crosshair select-none" : undefined} {...zoomHandlers}>
                   {area && (
                     <defs>
                       {colored.map((s) => (
@@ -137,10 +224,18 @@ export function TimeSeriesCard({
                   <CartesianGrid stroke="var(--grid)" vertical={false} />
                   <XAxis dataKey="t" type="number" scale="time" domain={["dataMin", "dataMax"]} tick={AXIS} tickLine={false}
                     axisLine={{ stroke: "var(--line)" }} tickFormatter={(v) => tickTime(v, span)} minTickGap={phone ? 44 : 36} />
-                  <YAxis tick={AXIS} tickLine={false} axisLine={false} width={phone ? 50 : 66} tickFormatter={(v) => String(format(v)).replace(/\.0+(?=\s|%|$)/, "").replace(/(\.\d)\d+/, "$1")}
+                  <YAxis tick={AXIS} tickLine={false} axisLine={false} width={phone ? 50 : 66} tickCount={5} tickFormatter={(v) => String(format(v)).replace(/\.0+(?=\s|%|$)/, "").replace(/(\.\d)\d+/, "$1")}
                     domain={[0, yMax ?? "auto"]} allowDataOverflow={false} />
-                  <Tooltip content={<ChartTooltip format={format} series={colored} />} cursor={{ stroke: "var(--line-strong)", strokeWidth: 1 }}
-                    isAnimationActive={false} />
+                  <Tooltip content={<ChartTooltip format={format} series={colored} events={flags} near={near} zoomable={zoomable && !drag} />}
+                    cursor={{ stroke: "var(--muted)", strokeWidth: 1, strokeDasharray: "3 3" }} isAnimationActive={false} />
+                  {flags.map((e) => (
+                    <ReferenceLine key={`ev-${e.t}`} x={e.t} stroke={SEV_COLOR[e.severity] || "var(--faint)"} strokeOpacity={0.45} strokeWidth={1}
+                      strokeDasharray="2 3" ifOverflow="hidden" label={<EventFlag color={SEV_COLOR[e.severity] || "var(--faint)"} />} />
+                  ))}
+                  {drag && drag.a !== drag.b && (
+                    <ReferenceArea x1={Math.min(drag.a, drag.b)} x2={Math.max(drag.a, drag.b)} fill="var(--accent)" fillOpacity={0.12}
+                      stroke="var(--accent)" strokeOpacity={0.5} />
+                  )}
                   {thresholds.map((th) => (
                     <ReferenceLine key={th.label} y={th.value} stroke={th.tone === "crit" ? "var(--crit)" : "var(--warn)"} strokeDasharray="4 4"
                       label={{ value: th.label, position: "insideTopRight", fontSize: 10, fill: "var(--muted)" }} />
@@ -149,11 +244,11 @@ export function TimeSeriesCard({
                     ? <ReferenceArea key={i} x1={m.t} x2={m.end} fill="var(--crit)" fillOpacity={0.06} />
                     : <ReferenceDot key={i} x={m.t} y={m.y} r={4} fill="var(--crit)" stroke="var(--surface)" strokeWidth={2} />)}
                   {colored.map((s) => area ? (
-                    <Area key={s.key} type="monotone" dataKey={s.key} name={s.label} stroke={s.color} strokeWidth={2}
+                    <Area key={s.key} type="monotone" dataKey={s.key} name={s.label} stroke={s.color} strokeWidth={1.75}
                       fill={`url(#g-${id}-${s.key})`} dot={false} activeDot={{ r: 4, strokeWidth: 2, stroke: "var(--surface)" }}
                       connectNulls isAnimationActive={false} />
                   ) : (
-                    <Line key={s.key} type="monotone" dataKey={s.key} name={s.label} stroke={s.color} strokeWidth={2}
+                    <Line key={s.key} type="monotone" dataKey={s.key} name={s.label} stroke={s.color} strokeWidth={1.75}
                       dot={false} activeDot={{ r: 4, strokeWidth: 2, stroke: "var(--surface)" }} connectNulls isAnimationActive={false} />
                   ))}
                 </Chart>

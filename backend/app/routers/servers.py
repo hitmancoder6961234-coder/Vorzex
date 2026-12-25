@@ -200,7 +200,10 @@ def server_metrics(server_id: int, window=Depends(time_window), fields: str | No
     return {"server_id": s.id, "is_demo": s.is_demo, "start": start.isoformat(), "end": end.isoformat(),
             "points": bucketize(rows, wanted, start, end), "raw_count": len(rows),
             "anomalies": [{"ts": a.detected_at.isoformat(), "metric": a.metric, "severity": a.severity,
-                           "observed": a.observed, "code": a.code} for a in anomalies]}
+                           "observed": a.observed, "code": a.code} for a in anomalies],
+            "events": [{"ts": a.first_seen.isoformat(), "severity": a.severity, "title": a.title, "rule": a.rule}
+                       for a in db.scalars(select(Alert).where(Alert.server_id == s.id, Alert.first_seen.between(start, end))
+                                           .order_by(Alert.first_seen.desc()).limit(200)).all()]}
 
 
 def _report_server(db: Session, server_id: int) -> Server:

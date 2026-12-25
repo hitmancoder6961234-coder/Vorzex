@@ -9,7 +9,7 @@ import ServerForm from "../components/ServerForm";
 import { AgentPanel, ProcessesCard } from "../components/AgentPanel";
 import ServiceForm from "../components/ServiceForm";
 import ServerMetrics, { LatestSummary } from "../components/ServerMetrics";
-import TimeRange, { toParams, useTimeRange } from "../components/TimeRange";
+import TimeRange, { toParams, useTimeRange, useZoom } from "../components/TimeRange";
 import {
   Badge, Button, Card, CardHeader, ConfirmDialog, DemoBadge, EmptyState, ErrorState, KeyValue, LoadingBlock, PageHeader,
   StatusBadge, StatusDot, Tabs,
@@ -23,6 +23,7 @@ export default function ServerDetail() {
   const nav = useNavigate();
   const [tabState, setTab] = useState(null);
   const [range, setRange] = useTimeRange("24h");
+  const zoom = useZoom(setRange);
   const [edit, setEdit] = useState(false);
   const [svc, setSvc] = useState(false);
   const [del, setDel] = useState(false);
@@ -50,7 +51,7 @@ export default function ServerDetail() {
       <Tabs value={tab} onChange={setTab} tabs={[{ value: "metrics", label: "Metrics" }, ...(isAgent ? [{ value: "processes", label: "Processes" }, { value: "agent", label: "Agent" }] : []),
         { value: "services", label: "Services", count: s.services.length },
         { value: "events", label: "Events", count: s.recent_events.length }, { value: "config", label: "Configuration" }]} />
-      {tab === "metrics" && <div className="space-y-6"><LatestSummary latest={s.latest} server={s} /><ServerMetrics serverId={s.id} range={range} demo={s.is_demo} live /></div>}
+      {tab === "metrics" && <div className="space-y-6"><LatestSummary latest={s.latest} server={s} /><ServerMetrics serverId={s.id} range={range} demo={s.is_demo} live onZoom={zoom} /></div>}
       {tab === "processes" && <ProcessesCard server={s} />}
       {tab === "agent" && <AgentPanel server={s} canEdit={isAdmin} />}
       {tab === "services" && (

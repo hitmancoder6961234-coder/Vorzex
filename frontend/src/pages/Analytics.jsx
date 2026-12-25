@@ -4,13 +4,14 @@ import { qs } from "../lib/api";
 import { useApi } from "../lib/hooks";
 import { fmtMinutes, metricFmt, metricLabel, titleCase } from "../lib/format";
 import { BarCard, mergeSeries, TimeSeriesCard } from "../components/charts";
-import TimeRange, { toParams, useTimeRange } from "../components/TimeRange";
+import TimeRange, { toParams, useTimeRange, useZoom } from "../components/TimeRange";
 import { Button, Card, CardHeader, DemoBadge, PageHeader, Select, StatCard } from "../components/ui";
 
 const METRIC_OPTS = ["cpu_pct", "mem_pct", "disk_pct", "net_in_bps", "net_out_bps", "resp_ms", "err_rate", "load1", "swap_pct", "tcp_conns"];
 
 export default function Analytics() {
   const [range, setRange] = useTimeRange("7d");
+  const zoom = useZoom(setRange);
   const [metric, setMetric] = useState("cpu_pct");
   const [server, setServer] = useState("");
   const [severity, setSeverity] = useState("");
@@ -37,7 +38,7 @@ export default function Analytics() {
         <StatCard label="Mean time to resolve" value={f ? fmtMinutes(f.incidents.mttr_minutes) : "–"} loading={freq.isLoading} sub="resolved incidents" />
       </div>
       <div className="mt-4 grid gap-4">
-        <TimeSeriesCard title={`${metricLabel(metric)} — ${server ? "history" : "server comparison"}`} rows={rows} series={series} format={fmt} height={300} loading={hist.isLoading} demo={anyDemo}
+        <TimeSeriesCard onZoom={zoom} title={`${metricLabel(metric)} — ${server ? "history" : "server comparison"}`} rows={rows} series={series} format={fmt} height={300} loading={hist.isLoading} demo={anyDemo}
           action={server && <a href={`/api/analytics/history.csv${qs({ server_id: server, ...toParams(range) })}`}><Button size="sm" icon={Download}>CSV</Button></a>} />
         <Card>
           <CardHeader title="Summary statistics" />

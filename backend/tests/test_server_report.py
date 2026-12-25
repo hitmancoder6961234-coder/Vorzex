@@ -95,3 +95,13 @@ def test_server_report_without_data(client):
     assert d["overall"] == "unknown" and d["metrics"] == [] and d["uptime"]["samples"] == 0
     assert client.get(f"/api/servers/{sid}/report.pdf", params={"range": "24h"}).status_code == 200
     client.delete(f"/api/servers/{sid}")
+
+
+def test_alert_markers_come_with_chart_data(client):
+    sid = next(s["id"] for s in client.get("/api/servers").json() if s["name"] == "report-01")
+    m = client.get(f"/api/servers/{sid}/metrics", params={"range": "24h"}).json()
+    rules = {e["rule"] for e in m["events"]}
+    assert {"server_down", "cpu_critical"} <= rules
+    assert all(e["ts"].endswith("+00:00") for e in m["events"])
+    d = client.get("/api/dashboard", params={"range": "24h"}).json()
+    assert any(e["title"] == "CPU critical" and e["server_name"] == "report-01" for e in d["events"])

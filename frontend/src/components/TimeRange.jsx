@@ -5,7 +5,7 @@ import {
 } from "../lib/timerange";
 import { Button, cx, useLockScroll } from "./ui";
 
-export { toParams, useTimeRange } from "../lib/timerange";
+export { alertEvents, toParams, useTimeRange, useZoom } from "../lib/timerange";
 
 const two = (n) => String(n).padStart(2, "0");
 const ymd = (d) => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;

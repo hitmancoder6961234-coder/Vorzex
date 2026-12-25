@@ -91,6 +91,9 @@ def dashboard(window=Depends(time_window), db: Session = Depends(get_db), _: Use
         "servers": [to_dict(s, {"latest": to_dict(latest_by_server[s.id]) if latest_by_server[s.id] else None,
                                 "active_alerts": alerts_by_server.get(s.id, 0)})
                     for s in servers],
+        "events": [{"ts": a.first_seen.isoformat(), "severity": a.severity, "title": a.title, "server_name": names.get(a.server_id)}
+                   for a in db.scalars(select(Alert).where(Alert.first_seen.between(start, end))
+                                       .order_by(Alert.first_seen.desc()).limit(200)).all()],
         "attention": attention[:10],
         "attention_total": len(attention),
         "series": [{"server_id": sid, "server_name": names[sid], "is_demo": next(x.is_demo for x in servers if x.id == sid),

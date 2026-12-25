@@ -8,8 +8,8 @@ import { qs } from "../lib/api";
 import { useApi } from "../lib/hooks";
 import { fmtDuration, fmtMs, fmtNum, fmtPct, fmtRate, fmtTime } from "../lib/format";
 import { label as rangeLabel } from "../lib/timerange";
-import { TimeSeriesCard } from "../components/charts";
-import TimeRange, { toParams, useTimeRange } from "../components/TimeRange";
+import { ChartGroup, TimeSeriesCard } from "../components/charts";
+import TimeRange, { alertEvents, toParams, useTimeRange, useZoom } from "../components/TimeRange";
 import {
   Badge, Button, Card, CardHeader, cx, DemoBadge, EmptyState, ErrorState, LoadingBlock, PageHeader, SeverityBadge,
   StatCard, StatusBadge,
@@ -63,12 +63,14 @@ function Change({ value, unit = "%", lowerIsBetter = true }) {
 export default function ServerReport() {
   const { id } = useParams();
   const [range, setRange] = useTimeRange("7d");
+  const zoom = useZoom(setRange);
   const params = toParams(range);
   const q = useApi(["server-report", id, range], `/api/servers/${id}/report${qs(params)}`);
   const d = q.data;
   const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
   const pdfHref = `/api/servers/${id}/report.pdf${qs({ ...params, tz })}`;
   const rows = useMemo(() => (d?.series || []).map((p) => ({ ...p, t: new Date(p.ts).getTime() })), [d]);
+  const events = useMemo(() => alertEvents(d?.alerts.items), [d]);
   const m = useMemo(() => Object.fromEntries((d?.metrics || []).map((x) => [x.key, x])), [d]);
 
   if (q.isError) return <ErrorState error={q.error} onRetry={q.refetch} />;
@@ -138,6 +140,7 @@ export default function ServerReport() {
             </div>
           </Card>
 
+          <ChartGroup onZoom={zoom} events={events} syncId="report">
           <div className="grid gap-4 lg:grid-cols-2">
             <TimeSeriesCard title="CPU and memory" icon={Cpu} rows={rows} series={[{ key: "cpu_pct", label: "CPU" }, { key: "mem_pct", label: "Memory" }]}
               format={(v) => fmtPct(v, 0)} yMax={100} thresholds={m.cpu_pct?.warning ? [{ value: m.cpu_pct.warning, label: "warning" }] : []} demo={s.is_demo} />
@@ -152,6 +155,7 @@ export default function ServerReport() {
               <TimeSeriesCard title="Load average (1 min)" icon={Activity} rows={rows} series={[{ key: "load1", label: "Load" }]} format={(v) => fmtNum(v, 2)} demo={s.is_demo} />
             )}
           </div>
+          </ChartGroup>
 
           {/* availability */}
           <Card>

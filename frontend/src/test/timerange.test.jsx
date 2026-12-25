@@ -1,7 +1,7 @@
 import { fireEvent, screen } from "@testing-library/react";
-import { useLocation } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import TimeRange, { useTimeRange } from "../components/TimeRange";
+import TimeRange, { alertEvents, useTimeRange, useZoom } from "../components/TimeRange";
 import { CALENDAR, canShiftForward, fromSearch, label, shift } from "../lib/timerange";
 import { renderApp } from "./utils";
 
@@ -77,5 +77,37 @@ describe("time range picker", () => {
     expect(s.getHours()).toBe(0);
     expect(e - s).toBeGreaterThan(0);
     expect(e - s).toBeLessThanOrEqual(2 * 86400000);
+  });
+});
+
+function ZoomHarness() {
+  const [range, setRange] = useTimeRange("24h");
+  const zoom = useZoom(setRange);
+  const nav = useNavigate();
+  const loc = useLocation();
+  return (
+    <>
+      <button type="button" onClick={() => zoom(Date.UTC(2026, 11, 24, 10), Date.UTC(2026, 11, 24, 12))}>zoom</button>
+      <button type="button" onClick={() => nav(-1)}>back</button>
+      <p data-testid="url">{loc.search}</p>
+      <p data-testid="label">{range.range || range.start}</p>
+    </>
+  );
+}
+
+describe("drag to zoom", () => {
+  it("selects the dragged period and Back returns to the previous one", async () => {
+    renderApp(<ZoomHarness />, { path: "/?range=7d" });
+    fireEvent.click(screen.getByRole("button", { name: "zoom" }));
+    const url = new URLSearchParams(screen.getByTestId("url").textContent);
+    expect(url.get("from")).toBe("2026-12-24T10:00:00.000Z");
+    expect(url.get("to")).toBe("2026-12-24T12:00:00.000Z");
+    fireEvent.click(screen.getByRole("button", { name: "back" }));
+    expect(await screen.findByText("7d")).toBeInTheDocument();
+  });
+
+  it("turns alerts into chart markers", () => {
+    const ev = alertEvents([{ ts: "2026-12-24T10:00:00Z", severity: "critical", title: "CPU critical", server_name: "web-01" }], true);
+    expect(ev).toEqual([{ t: Date.UTC(2026, 11, 24, 10), severity: "critical", label: "CPU critical · web-01" }]);
   });
 });

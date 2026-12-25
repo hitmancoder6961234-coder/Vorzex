@@ -8,8 +8,8 @@ import { api, qs } from "../lib/api";
 import { useAction, useApi } from "../lib/hooks";
 import { useAuth } from "../lib/auth";
 import { fmtMs, fmtPct, fmtRate, fmtTime, metricLabel, timeAgo, titleCase } from "../lib/format";
-import { mergeSeries, Sparkline, TimeSeriesCard } from "../components/charts";
-import TimeRange, { toParams, useTimeRange } from "../components/TimeRange";
+import { ChartGroup, mergeSeries, Sparkline, TimeSeriesCard } from "../components/charts";
+import TimeRange, { alertEvents, toParams, useTimeRange, useZoom } from "../components/TimeRange";
 import {
   Badge, Button, Callout, Card, CardHeader, cx, DemoBadge, EmptyState, ErrorState, LoadingBlock, Meter, PageHeader,
   SeverityBadge, StatusBadge, StatusDot,
@@ -167,6 +167,7 @@ function ServerTile({ s, cpu, range }) {
 
 export default function Dashboard() {
   const [range, setRange] = useTimeRange("24h");
+  const zoom = useZoom(setRange);
   const nav = useNavigate();
   const { can } = useAuth();
   const isAdmin = can("servers"); // owner, or an administrator the owner granted "servers"
@@ -191,6 +192,7 @@ export default function Dashboard() {
     };
   }, [d]);
   const demo = c?.demo_present;
+  const events = useMemo(() => alertEvents(d?.events, true), [d]);
   const cpuSeries = useMemo(() => Object.fromEntries((d?.series || []).map((x) => [x.server_id, x.points.map((p) => p.cpu_pct)])), [d]);
 
   if (q.isError) return <ErrorState error={q.error} onRetry={q.refetch} />;
@@ -233,7 +235,11 @@ export default function Dashboard() {
         )}
       </section>
 
-      <h2 className="mb-3 mt-7 text-sm font-semibold text-fg">Trends</h2>
+      <div className="mb-3 mt-7 flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="text-sm font-semibold text-fg">Trends</h2>
+        <p className="hidden text-xs text-faint sm:block">Drag across a chart to zoom · ▼ marks show when alerts started</p>
+      </div>
+      <ChartGroup onZoom={zoom} events={events} syncId="dashboard">
       <div className="grid gap-4 lg:grid-cols-2">
         <TimeSeriesCard title="CPU utilisation" icon={Cpu} rows={charts.cpu || []} series={charts.lines || []} format={(v) => fmtPct(v, 0)}
           yMax={100} loading={q.isLoading} demo={demo} thresholds={[{ value: 85, label: "warning" }]} />
@@ -257,6 +263,8 @@ export default function Dashboard() {
         <TimeSeriesCard title="Error rate" icon={Activity} rows={charts.err || []} series={charts.lines || []} format={(v) => fmtPct(v, 1)}
           loading={q.isLoading} demo={demo} emptyText="No application health probes configured" />
       </div>
+
+      </ChartGroup>
 
       <h2 className="mb-3 mt-7 text-sm font-semibold text-fg">Intelligence &amp; operations</h2>
       <div className="grid gap-4 lg:grid-cols-2 2xl:grid-cols-3">

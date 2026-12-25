@@ -83,6 +83,17 @@ export function shortLabel(v) {
   return `${dayLabel(s)} – ${dayLabel(isMidnight(e) ? addDays(e, -1) : e)}`;
 }
 
+/** Drag-to-zoom handler for charts: selects that period, and the browser's Back button returns to the previous one. */
+export function useZoom(setRange) {
+  return useCallback((s, e) => setRange(absolute(s, e), { push: true }), [setRange]);
+}
+
+/** Alerts as chart markers. */
+export const alertEvents = (list, withServer = false) => (list || []).map((a) => ({
+  t: new Date(a.ts || a.first_seen).getTime(), severity: a.severity,
+  label: withServer && a.server_name ? `${a.title} · ${a.server_name}` : a.title,
+}));
+
 /** Parse a value from URL search params, or null. */
 export function fromSearch(sp) {
   const r = sp.get("range");
@@ -104,7 +115,7 @@ export function useTimeRange(defaultRange = "24h") {
   const key = `${sp.get("range") || ""}|${sp.get("from") || ""}|${sp.get("to") || ""}`;
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const value = useMemo(() => fromSearch(sp) || { range: defaultRange }, [key, defaultRange]);
-  const set = useCallback((v) => {
+  const set = useCallback((v, { push = false } = {}) => {
     setSp((prev) => {
       const n = new URLSearchParams(prev);
       n.delete("range"); n.delete("from"); n.delete("to");
@@ -112,7 +123,7 @@ export function useTimeRange(defaultRange = "24h") {
       else { n.set("from", v.start); n.set("to", v.end); }
       n.delete("page");
       return n;
-    }, { replace: true });
+    }, { replace: !push });
   }, [setSp, defaultRange]);
   return [value, set];
 }

@@ -3,9 +3,9 @@ import { Activity, Cpu, Globe, HardDrive, MemoryStick, Network } from "lucide-re
 import { useApi } from "../lib/hooks";
 import { qs } from "../lib/api";
 import { fmtBytes, fmtDuration, fmtMs, fmtNum, fmtPct, fmtRate } from "../lib/format";
-import { TimeSeriesCard } from "./charts";
+import { ChartGroup, TimeSeriesCard } from "./charts";
 import { Card, ErrorState, KeyValue, Meter } from "./ui";
-import { toParams } from "./TimeRange";
+import { alertEvents, toParams } from "./TimeRange";
 
 const rowsOf = (points) => (points || []).map((p) => ({ ...p, t: new Date(p.ts).getTime() }));
 
@@ -39,7 +39,7 @@ export function LatestSummary({ latest, server }) {
   );
 }
 
-export default function ServerMetrics({ serverId, range, demo, live }) {
+export default function ServerMetrics({ serverId, range, demo, live, onZoom }) {
   const q = useApi(["server-metrics", serverId, range], `/api/servers/${serverId}/metrics${qs(toParams(range))}`,
     { refetchInterval: live ? 30000 : false, enabled: !!serverId });
   const rows = useMemo(() => rowsOf(q.data?.points), [q.data]);
@@ -48,10 +48,12 @@ export default function ServerMetrics({ serverId, range, demo, live }) {
     const near = rows.reduce((b, r) => (Math.abs(r.t - t) < Math.abs((b?.t ?? Infinity) - t) ? r : b), null);
     return { t: near?.t ?? t, y: near?.[a.metric], metric: a.metric };
   }), [q.data, rows]);
+  const events = useMemo(() => alertEvents(q.data?.events), [q.data]);
   const mk = (m) => markers.filter((x) => x.metric === m && x.y != null);
   if (q.isError) return <ErrorState error={q.error} onRetry={q.refetch} />;
   const common = { rows, loading: q.isLoading, demo };
   return (
+    <ChartGroup onZoom={onZoom} events={events} syncId={`server-${serverId}`}>
     <div className="space-y-6">
       <section>
         <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-faint">Compute</h3>
@@ -89,5 +91,6 @@ export default function ServerMetrics({ serverId, range, demo, live }) {
         </div>
       </section>
     </div>
+    </ChartGroup>
   );
 }
