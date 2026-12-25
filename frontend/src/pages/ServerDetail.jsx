@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, Download, Pencil, Plus, Trash2 } from "lucide-react";
+import { ArrowLeft, Download, FileText, Pencil, Plus, Trash2 } from "lucide-react";
 import { api, qs } from "../lib/api";
 import { useAction, useApi } from "../lib/hooks";
 import { useAuth } from "../lib/auth";
@@ -40,6 +40,9 @@ export default function ServerDetail() {
           isAgent ? "Vorzex agent" : s.exporter_target ? "Prometheus exporter" : null].filter(Boolean).join(" · ")}
         actions={<>
           <TimeRange value={range} onChange={setRange} />
+          <Link to={`/servers/${s.id}/report${range.range ? `?range=${range.range}` : `?from=${encodeURIComponent(range.start)}&to=${encodeURIComponent(range.end)}`}`}>
+            <Button variant="primary" icon={FileText}>Report</Button>
+          </Link>
           <a href={`/api/analytics/history.csv${qs({ server_id: s.id, ...toParams(range) })}`}><Button icon={Download}>CSV</Button></a>
           {isAdmin && <Button icon={Pencil} onClick={() => setEdit(true)}>Edit</Button>}
           {isAdmin && <Button variant="danger-outline" icon={Trash2} onClick={() => setDel(true)}>Remove</Button>}

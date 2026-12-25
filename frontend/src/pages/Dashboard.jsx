@@ -1,18 +1,18 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
-  Activity, ArrowRight, BrainCircuit, CheckCircle2, Cpu, FlaskConical, GitBranch, HardDrive, Lightbulb, MemoryStick,
-  Network, Plus, RefreshCw, ScanSearch, Server, ShieldAlert, Siren, Timer, TrendingUp, TriangleAlert,
+  Activity, ArrowRight, CheckCircle2, Cpu, FlaskConical, GitBranch, HardDrive, Lightbulb, MemoryStick,
+  FileText, Network, Plus, RefreshCw, ScanSearch, Server, ShieldAlert, Siren, Timer, TrendingUp, TriangleAlert,
 } from "lucide-react";
 import { api, qs } from "../lib/api";
 import { useAction, useApi } from "../lib/hooks";
 import { useAuth } from "../lib/auth";
 import { fmtMs, fmtPct, fmtRate, fmtTime, metricLabel, timeAgo, titleCase } from "../lib/format";
-import { mergeSeries, TimeSeriesCard } from "../components/charts";
+import { mergeSeries, Sparkline, TimeSeriesCard } from "../components/charts";
 import TimeRange, { toParams, useTimeRange } from "../components/TimeRange";
 import {
-  Badge, Button, Callout, Card, CardHeader, DemoBadge, EmptyState, ErrorState, LoadingBlock, Meter, PageHeader,
-  SeverityBadge, StatCard, StatusBadge, StatusDot,
+  Badge, Button, Callout, Card, CardHeader, cx, DemoBadge, EmptyState, ErrorState, LoadingBlock, Meter, PageHeader,
+  SeverityBadge, StatusBadge, StatusDot,
 } from "../components/ui";
 
 function ListCard({ title, icon, to, items, empty, render, loading }) {
@@ -27,6 +27,141 @@ function ListCard({ title, icon, to, items, empty, render, loading }) {
         )}
       </div>
     </Card>
+  );
+}
+
+const RANK = { critical: 0, high: 1, medium: 2, warning: 2, low: 3, info: 4 };
+const KIND_LABEL = { incident: "Incident", alert: "Alert", server: "Server" };
+
+function Live({ updatedAt }) {
+  const [, tick] = useState(0);
+  useEffect(() => { const t = setInterval(() => tick((x) => x + 1), 15000); return () => clearInterval(t); }, []);
+  if (!updatedAt) return null;
+  return (
+    <span className="inline-flex items-center gap-1.5 text-xs text-muted" title={new Date(updatedAt).toLocaleString()}>
+      <span className="relative flex size-1.5"><span className="absolute inline-flex size-full animate-ping rounded-full bg-good opacity-60" /><span className="relative inline-flex size-1.5 rounded-full bg-good" /></span>
+      Updated {timeAgo(new Date(updatedAt).toISOString())}
+    </span>
+  );
+}
+
+/** One line answer to "is everything OK?", with the problems listed when it is not. */
+function StatusHero({ d, loading, updatedAt }) {
+  if (loading || !d) return <Card className="p-5"><LoadingBlock rows={3} /></Card>;
+  const c = d.cards;
+  const items = d.attention || [];
+  const total = d.attention_total ?? items.length;
+  const worst = items.reduce((w, x) => Math.min(w, RANK[x.severity] ?? 5), 5);
+  const tone = !c.total_servers ? "neutral" : total === 0 ? "good" : worst <= 1 ? "crit" : "warn";
+  const cls = {
+    good: "border-good/35 from-good-soft", warn: "border-warn/40 from-warn-soft", crit: "border-crit/40 from-crit-soft", neutral: "border-line from-surface-2",
+  }[tone];
+  const Icon = { good: CheckCircle2, warn: TriangleAlert, crit: ShieldAlert, neutral: Server }[tone];
+  const iconCls = { good: "bg-good text-white", warn: "bg-warn text-black", crit: "bg-crit text-white", neutral: "bg-surface-3 text-muted" }[tone];
+  const headline = !c.total_servers ? "No servers yet"
+    : total === 0 ? "All systems healthy"
+      : `${total} ${total === 1 ? "problem needs" : "problems need"} attention`;
+  const sub = !c.total_servers ? "Add a server to start monitoring."
+    : total === 0 ? `${c.total_servers} server${c.total_servers > 1 ? "s" : ""} within thresholds · no open incidents`
+      : `${c.healthy} of ${c.total_servers} servers healthy · ${c.open_incidents} open incident${c.open_incidents === 1 ? "" : "s"} · ${c.active_alerts} active alert${c.active_alerts === 1 ? "" : "s"}`;
+  const figures = [
+    { label: "Healthy", value: `${c.healthy}/${c.total_servers}`, to: "/servers", bad: c.healthy < c.total_servers },
+    { label: "Incidents", value: c.open_incidents, to: "/incidents", bad: c.open_incidents > 0 },
+    { label: "Alerts", value: c.active_alerts, to: "/incidents?tab=alerts", bad: c.critical_alerts > 0 },
+    { label: "Risks", value: c.risk_high + c.risk_medium, to: "/predictions", bad: c.risk_high > 0 },
+  ];
+  return (
+    <section aria-label="Overall status" className={cx("card overflow-hidden border bg-gradient-to-br to-surface to-60%", cls)}>
+      <div className="flex flex-col gap-5 p-4 sm:p-5 lg:flex-row lg:items-center">
+        <div className="flex min-w-0 flex-1 items-start gap-3.5">
+          <span className={cx("flex size-11 shrink-0 items-center justify-center rounded-xl", iconCls)}><Icon className="size-6" aria-hidden /></span>
+          <div className="min-w-0">
+            <h2 className="text-xl font-semibold tracking-tight text-fg sm:text-2xl">{headline}</h2>
+            <p className="mt-0.5 text-sm text-muted">{sub}</p>
+            <div className="mt-1.5"><Live updatedAt={updatedAt} /></div>
+          </div>
+        </div>
+        <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:w-[26rem] lg:shrink-0">
+          {figures.map((f) => (
+            <Link key={f.label} to={f.to} className="rounded-lg border border-line bg-surface/70 px-3 py-2 transition hover:border-line-strong">
+              <dt className="truncate text-2xs font-medium uppercase tracking-wide text-faint">{f.label}</dt>
+              <dd className={cx("mt-0.5 text-lg font-semibold tabular", f.bad ? "text-crit-fg" : "text-fg")}>{f.value}</dd>
+            </Link>
+          ))}
+        </dl>
+      </div>
+      {items.length > 0 && (
+        <ul className="divide-y divide-line border-t border-line bg-surface/60">
+          {items.slice(0, 5).map((x) => (
+            <li key={`${x.kind}-${x.id}`}>
+              <Link to={x.url} className="flex items-center gap-3 px-4 py-2.5 transition hover:bg-surface-2 sm:px-5">
+                <SeverityBadge severity={x.severity} />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-medium text-fg">{x.title}</p>
+                  <p className="truncate text-xs text-muted">
+                    {KIND_LABEL[x.kind]}{x.code ? ` ${x.code}` : ""}{x.server_name ? ` · ${x.server_name}` : ""} · since {timeAgo(x.since)}{x.detail ? ` · ${x.detail}` : ""}
+                  </p>
+                </div>
+                {x.is_demo && <DemoBadge />}
+                <ArrowRight className="size-4 shrink-0 text-faint" aria-hidden />
+              </Link>
+            </li>
+          ))}
+          {total > 5 && (
+            <li><Link to="/incidents" className="block px-4 py-2 text-center text-xs font-medium text-accent hover:underline sm:px-5">View all {total}</Link></li>
+          )}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function MiniMeter({ label, value }) {
+  const color = value == null ? "bg-faint" : value >= 95 ? "bg-crit" : value >= 85 ? "bg-warn" : "bg-accent";
+  return (
+    <div className="min-w-0">
+      <div className="flex items-baseline justify-between gap-1 text-2xs"><span className="text-muted">{label}</span><span className="tabular font-medium text-fg">{fmtPct(value, 0)}</span></div>
+      <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-surface-3"><div className={cx("h-full rounded-full", color)} style={{ width: `${Math.max(0, Math.min(100, value ?? 0))}%` }} /></div>
+    </div>
+  );
+}
+
+function ServerTile({ s, cpu, range }) {
+  const l = s.latest || {};
+  const search = range.range ? `?range=${range.range}` : `?from=${encodeURIComponent(range.start)}&to=${encodeURIComponent(range.end)}`;
+  const seen = s.last_report_at || s.last_collected || s.last_seen;
+  return (
+    <div className={cx("card group relative flex flex-col p-4 transition hover:border-line-strong hover:shadow-md",
+      (s.status === "critical" || s.status === "offline") && "border-crit/40", s.status === "warning" && "border-warn/40")}>
+      <div className="flex items-start gap-2.5">
+        <span className="mt-1.5"><StatusDot status={s.status} pulse /></span>
+        <div className="min-w-0 flex-1">
+          <Link to={`/servers/${s.id}`} className="block truncate font-semibold text-fg after:absolute after:inset-0 hover:text-accent">{s.name}</Link>
+          <p className="truncate text-xs text-muted">{[s.os_name || titleCase(s.kind), s.source === "agent" ? "agent" : "prometheus"].filter(Boolean).join(" · ")}</p>
+        </div>
+        {s.is_demo ? <DemoBadge /> : <StatusBadge status={s.status} />}
+      </div>
+      <div className="mt-3 grid grid-cols-3 gap-3">
+        <MiniMeter label="CPU" value={l.cpu_pct} />
+        <MiniMeter label="Memory" value={l.mem_pct} />
+        <MiniMeter label="Disk" value={l.disk_pct} />
+      </div>
+      <div className="mt-3 flex items-end justify-between gap-2">
+        <div className="text-2xs text-faint">
+          <p>CPU trend</p>
+          <Sparkline values={cpu} width={110} height={26} color={s.status === "critical" ? "var(--crit)" : "var(--series-1)"} />
+        </div>
+        <div className="text-right text-2xs text-muted">
+          {s.active_alerts > 0 && <p className="font-medium text-crit-fg">{s.active_alerts} active alert{s.active_alerts > 1 ? "s" : ""}</p>}
+          <p>{seen ? `seen ${timeAgo(seen)}` : "no data yet"}</p>
+        </div>
+      </div>
+      <div className="relative z-10 mt-3 flex gap-2 border-t border-line pt-3">
+        <Link to={`/servers/${s.id}`} className="inline-flex items-center gap-1 text-xs font-medium text-muted hover:text-fg">Details</Link>
+        <span className="text-faint">·</span>
+        <Link to={`/servers/${s.id}/report${search}`} className="inline-flex items-center gap-1 text-xs font-medium text-accent hover:underline"><FileText className="size-3" />Report</Link>
+      </div>
+    </div>
   );
 }
 
@@ -56,6 +191,7 @@ export default function Dashboard() {
     };
   }, [d]);
   const demo = c?.demo_present;
+  const cpuSeries = useMemo(() => Object.fromEntries((d?.series || []).map((x) => [x.server_id, x.points.map((p) => p.cpu_pct)])), [d]);
 
   if (q.isError) return <ErrorState error={q.error} onRetry={q.refetch} />;
 
@@ -83,24 +219,22 @@ export default function Dashboard() {
         </Callout>
       )}
 
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-4 xl:grid-cols-7">
-        <StatCard label="Total servers" value={c?.total_servers ?? "–"} icon={Server} loading={q.isLoading} onClick={() => nav("/infrastructure")}
-          sub={c && `${c.offline} offline · ${c.unknown} unknown`} />
-        <StatCard label="Healthy" value={c?.healthy ?? "–"} icon={CheckCircle2} tone="good" loading={q.isLoading} sub="within thresholds" />
-        <StatCard label="Need attention" value={c?.attention ?? "–"} icon={TriangleAlert} tone={c?.attention ? "warn" : undefined}
-          loading={q.isLoading} sub={c && `${c.warning} warning · ${c.critical} critical`} onClick={() => nav("/infrastructure")} />
-        <StatCard label="Critical alerts" value={c?.critical_alerts ?? "–"} icon={ShieldAlert} tone={c?.critical_alerts ? "crit" : undefined}
-          loading={q.isLoading} sub={c && `${c.active_alerts} active alerts`} onClick={() => nav("/incidents?tab=alerts")} />
-        <StatCard label="Active incidents" value={c?.open_incidents ?? "–"} icon={Siren} tone={c?.open_incidents ? "crit" : undefined}
-          loading={q.isLoading} sub="not yet resolved" onClick={() => nav("/incidents")} />
-        <StatCard label="Predicted risks" value={c ? c.risk_high + c.risk_medium : "–"} icon={TrendingUp} tone={c?.risk_high ? "warn" : undefined}
-          loading={q.isLoading} sub={c && `${c.risk_high} high · ${c.risk_medium} medium`} onClick={() => nav("/predictions")} />
-        <StatCard label="ML API" icon={BrainCircuit} loading={q.isLoading} onClick={() => nav("/ml/api")}
-          value={<span className="text-base"><StatusBadge status={c?.ml_status} label={c?.ml_status === "offline" ? "Unavailable" : undefined} /></span>}
-          sub={c?.ml_status === "online" ? `${c.ml_latency_ms ?? "–"} ms` : c?.ml_last_ok ? `last OK ${timeAgo(c.ml_last_ok)}` : "monitoring continues"} />
-      </div>
+      <StatusHero d={d} loading={q.isLoading} updatedAt={q.dataUpdatedAt} />
 
-      <div className="mt-4 grid gap-4 sm:mt-5 lg:grid-cols-2">
+      <section className="mt-5" aria-labelledby="servers-h">
+        <div className="mb-3 flex items-center justify-between gap-3">
+          <h2 id="servers-h" className="text-sm font-semibold text-fg">Servers <span className="font-normal text-muted">· {c?.total_servers ?? "–"}</span></h2>
+          <Link to="/servers" className="inline-flex items-center gap-1 text-xs font-medium text-accent hover:underline">Manage servers <ArrowRight className="size-3" /></Link>
+        </div>
+        {q.isLoading ? <Card><LoadingBlock rows={3} /></Card> : (
+          <div className="grid gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-3 2xl:grid-cols-4">
+            {d?.servers.map((s) => <ServerTile key={s.id} s={s} cpu={cpuSeries[s.id]} range={range} />)}
+          </div>
+        )}
+      </section>
+
+      <h2 className="mb-3 mt-7 text-sm font-semibold text-fg">Trends</h2>
+      <div className="grid gap-4 lg:grid-cols-2">
         <TimeSeriesCard title="CPU utilisation" icon={Cpu} rows={charts.cpu || []} series={charts.lines || []} format={(v) => fmtPct(v, 0)}
           yMax={100} loading={q.isLoading} demo={demo} thresholds={[{ value: 85, label: "warning" }]} />
         <TimeSeriesCard title="Memory utilisation" icon={MemoryStick} rows={charts.mem || []} series={charts.lines || []} format={(v) => fmtPct(v, 0)}
@@ -124,7 +258,8 @@ export default function Dashboard() {
           loading={q.isLoading} demo={demo} emptyText="No application health probes configured" />
       </div>
 
-      <div className="mt-4 grid gap-4 sm:mt-5 lg:grid-cols-2 2xl:grid-cols-3">
+      <h2 className="mb-3 mt-7 text-sm font-semibold text-fg">Intelligence &amp; operations</h2>
+      <div className="grid gap-4 lg:grid-cols-2 2xl:grid-cols-3">
         <ListCard title="Recent alerts" icon={Siren} to="/incidents?tab=alerts" loading={q.isLoading} items={d?.recent_alerts}
           empty="No alerts in this period" render={(a) => (
             <li key={a.id} className="flex items-start gap-3 px-4 py-2.5 sm:px-5">

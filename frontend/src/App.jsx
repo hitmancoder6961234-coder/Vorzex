@@ -24,6 +24,7 @@ const pages = {
   Timeline: P(() => import("./pages/Timeline")),
   Servers: P(() => import("./pages/Servers")),
   ServerDetail: P(() => import("./pages/ServerDetail")),
+  ServerReport: P(() => import("./pages/ServerReport")),
   Notifications: P(() => import("./pages/Notifications")),
   MlApi: P(() => import("./pages/MlApi")),
   MlModels: P(() => import("./pages/MlModels")),
@@ -58,7 +59,7 @@ export default function App() {
     ["/anomalies", "Anomalies"], ["/predictions", "Predictions"], ["/rca", "Rca"], ["/rca/:id", "Rca"], ["/diagnosis", "Diagnosis"], ["/diagnosis/:id", "Diagnosis"],
     ["/dependencies", "Dependencies"], ["/recommendations", "Recommendations"], ["/incidents", "Incidents"],
     ["/incidents/:id", "IncidentDetail"], ["/alerts", "Incidents"], ["/timeline", "Timeline"], ["/servers", "Servers"],
-    ["/servers/:id", "ServerDetail"], ["/notifications", "Notifications"], ["/ml/api", "MlApi"], ["/ml/models", "MlModels"],
+    ["/servers/:id", "ServerDetail"], ["/servers/:id/report", "ServerReport"], ["/notifications", "Notifications"], ["/ml/api", "MlApi"], ["/ml/models", "MlModels"],
     ["/ml/testing", "MlTesting"], ["/ml/evaluation", "MlEvaluation"], ["/analytics", "Analytics"], ["/reports", "Reports"],
     ["/users", "Users"], ["/admins", "Admins"], ["/profile", "Profile"], ["/audit", "Audit"], ["/data", "DataManagement"], ["/settings", "Settings"], ["*", "NotFound"],
   ];

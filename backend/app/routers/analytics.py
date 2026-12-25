@@ -90,7 +90,7 @@ def _report_rows(db: Session, start, end) -> list[dict]:
         avg = lambda v: sum(v) / len(v)  # noqa: E731
         p95 = lambda v: sorted(v)[int(0.95 * (len(v) - 1))]  # noqa: E731
         rows.append({
-            "server": s.name, "demo": s.is_demo, "status": s.status, "samples": len(samples),
+            "server_id": s.id, "server": s.name, "demo": s.is_demo, "status": s.status, "samples": len(samples),
             "cpu_avg": agg("cpu_pct", avg), "cpu_p95": agg("cpu_pct", p95), "cpu_max": agg("cpu_pct", max),
             "mem_avg": agg("mem_pct", avg), "mem_max": agg("mem_pct", max),
             "disk_last": round(samples[-1].disk_pct, 2) if samples and samples[-1].disk_pct is not None else None,

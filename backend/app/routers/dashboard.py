@@ -39,6 +39,35 @@ def dashboard(window=Depends(time_window), db: Session = Depends(get_db), _: Use
             stmt = stmt.where(getattr(model, k) == v)
         return db.scalars(stmt.order_by(ts_col.desc()).limit(n)).all()
 
+    # the "needs attention" list at the top of the dashboard: open incidents, serious alerts not yet part of an
+    # incident, and servers that are not healthy - most severe first
+    rank = {"critical": 0, "high": 1, "warning": 2, "medium": 2, "low": 3, "info": 4, "offline": 0}
+    attention = []
+    covered_servers = set()
+    for i in db.scalars(select(Incident).where(Incident.status != "resolved").order_by(Incident.opened_at.desc()).limit(20)).all():
+        attention.append({"kind": "incident", "id": i.id, "code": f"INC-{i.id:06d}", "title": i.title, "severity": i.severity,
+                          "server_id": i.server_id, "server_name": names.get(i.server_id), "since": i.opened_at.isoformat(),
+                          "status": i.status, "is_demo": i.is_demo, "url": f"/incidents/{i.id}"})
+        covered_servers.add(i.server_id)
+    for a in active_alerts:
+        if a.incident_id is None and a.severity in ("critical", "high"):
+            attention.append({"kind": "alert", "id": a.id, "title": a.title, "severity": a.severity, "server_id": a.server_id,
+                              "server_name": names.get(a.server_id), "since": a.first_seen.isoformat(), "status": a.status,
+                              "is_demo": a.is_demo, "url": "/incidents?tab=alerts"})
+            covered_servers.add(a.server_id)
+    for sv in servers:
+        if sv.status in ("offline", "critical", "warning") and sv.id not in covered_servers:
+            attention.append({"kind": "server", "id": sv.id, "title": f"{sv.name} is {sv.status}",
+                              "detail": sv.status_reason, "severity": "critical" if sv.status in ("offline", "critical") else "medium",
+                              "server_id": sv.id, "server_name": sv.name,
+                              "since": (sv.last_seen or sv.created_at).isoformat(), "status": sv.status,
+                              "is_demo": sv.is_demo, "url": f"/servers/{sv.id}"})
+    attention.sort(key=lambda x: (rank.get(x["severity"], 5), x["since"]))
+    alerts_by_server: dict[int, int] = {}
+    for a in active_alerts:
+        if a.server_id:
+            alerts_by_server[a.server_id] = alerts_by_server.get(a.server_id, 0) + 1
+
     latest_by_server = {}
     for s in servers:
         latest = db.scalar(select(MetricSample).where(MetricSample.server_id == s.id).order_by(MetricSample.ts.desc()).limit(1))
@@ -59,8 +88,11 @@ def dashboard(window=Depends(time_window), db: Session = Depends(get_db), _: Use
             "ml_latency_ms": cfg.last_latency_ms,
             "demo_present": any(s.is_demo for s in servers),
         },
-        "servers": [to_dict(s, {"latest": to_dict(latest_by_server[s.id]) if latest_by_server[s.id] else None})
+        "servers": [to_dict(s, {"latest": to_dict(latest_by_server[s.id]) if latest_by_server[s.id] else None,
+                                "active_alerts": alerts_by_server.get(s.id, 0)})
                     for s in servers],
+        "attention": attention[:10],
+        "attention_total": len(attention),
         "series": [{"server_id": sid, "server_name": names[sid], "is_demo": next(x.is_demo for x in servers if x.id == sid),
                     "points": pts} for sid, pts in series.items()],
         "recent_alerts": [to_dict(a, {"server_name": names.get(a.server_id)}) for a in recent(Alert, Alert.last_seen)],

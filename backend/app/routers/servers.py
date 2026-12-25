@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -10,6 +10,7 @@ from ..models import (Alert, Anomaly, InfraEvent, MetricSample, Prediction, Proc
                       utcnow)
 from ..schemas import ServerIn, ServerPatch
 from ..services import agent, audit, prometheus, settings_store
+from ..services import server_report as server_report_svc
 from .util import time_window, to_dict
 
 router = APIRouter(prefix="/api/servers", tags=["servers"])
@@ -200,3 +201,30 @@ def server_metrics(server_id: int, window=Depends(time_window), fields: str | No
             "points": bucketize(rows, wanted, start, end), "raw_count": len(rows),
             "anomalies": [{"ts": a.detected_at.isoformat(), "metric": a.metric, "severity": a.severity,
                            "observed": a.observed, "code": a.code} for a in anomalies]}
+
+
+def _report_server(db: Session, server_id: int) -> Server:
+    s = db.get(Server, server_id)
+    if not s:
+        raise HTTPException(404, "Server not found")
+    return s
+
+
+@router.get("/{server_id}/report")
+def server_report(server_id: int, window=Depends(time_window), db: Session = Depends(get_db),
+                  _: User = Depends(current_user)):
+    """Everything about one server for a period: uptime, resource use, outages, incidents, alerts, programs."""
+    return server_report_svc.build(db, _report_server(db, server_id), *window)
+
+
+@router.get("/{server_id}/report.pdf")
+def server_report_pdf(server_id: int, window=Depends(time_window), tz: str = "UTC", db: Session = Depends(get_db),
+                      user: User = Depends(current_user)):
+    s = _report_server(db, server_id)
+    data = server_report_svc.build(db, s, *window)
+    body = server_report_svc.pdf(data, tz_name=tz[:64])
+    start, end = window
+    safe = "".join(c if c.isalnum() or c in "-_." else "-" for c in s.name)
+    name = f"vorzex-{safe}-{start:%Y%m%d-%H%M}-{end:%Y%m%d-%H%M}.pdf"
+    return Response(body, media_type="application/pdf",
+                    headers={"Content-Disposition": f'attachment; filename="{name}"', "Cache-Control": "no-store"})
